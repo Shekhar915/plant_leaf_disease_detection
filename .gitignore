@@ -1,0 +1,10 @@
+archive/
+*.zip
+*.pt
+*.pth
+*.h5
+*.keras
+.env
+__pycache__/
+.ipynb_checkpoints/
+rag/vectorstore/
