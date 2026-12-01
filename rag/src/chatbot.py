@@ -18,10 +18,13 @@ DOSE_WORDS = re.compile(r"\b(dose|dosage|how much|mg|ml|grams?|per litre|per lit
 DOSE_REFUSAL = ("I can't give pesticide products, doses or mixing ratios. Approved products and rules differ by region and the "
                 "product label is the legal reference. Please ask your local agricultural extension service or a licensed advisor.")
 DISEASE_WORDS = {
-    "apple_scab": re.compile(r"scab", re.I),
-    "black_rot": re.compile(r"(black rot|frogeye|frog-eye|canker|cankers)", re.I),
-    "cedar_apple_rust": re.compile(r"(rust|cedar|juniper|junipers)", re.I),
+    "apple_scab": re.compile(r"\bscab\b", re.I),
+    "black_rot": re.compile(r"\b(black rot|frogeye|frog-eye|canker|cankers)\b", re.I),
+    "cedar_apple_rust": re.compile(r"\b(rust|cedar|juniper|junipers)\b", re.I),
 }
+
+
+ACTION_WORDS = re.compile(r"\b(what (can|should) i do|do about|manage|management|prevent|prevention|control|treat|treatment|cure|fix|stop)\b", re.I)
 
 
 def disease_in_question(question):
@@ -57,7 +60,10 @@ class AppleAdvisor:
             return self._result(DOSE_REFUSAL, hits, disease, flags)
 
         disease = disease or disease_in_question(question)
-        hits = self.retriever.search(question, k=self.k, disease=disease)
+        query = question
+        if ACTION_WORDS.search(question):          # 'what can I do' style questions: also look at the management text
+            query += ' prevention and management'
+        hits = self.retriever.search(query, k=self.k, disease=disease)
         if not hits or hits[0][1] < self.min_score:
             flags.append("no_relevant_context")
             return self._result(NO_INFO, [], disease, flags)
