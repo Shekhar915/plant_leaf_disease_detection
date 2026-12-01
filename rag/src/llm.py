@@ -1,6 +1,7 @@
 """Answer generators. The default needs no API: it picks the best sentences from the retrieved chunks.
 Set RAG_LLM=gemini (and GEMINI_API_KEY) or RAG_LLM=anthropic (and ANTHROPIC_API_KEY) to let a language model write the answer."""
 import os
+import sys
 import re
 
 from .prompts import SYSTEM_PROMPT
@@ -52,14 +53,23 @@ class GeminiLLM:
     def __init__(self, model=None):
         from google import genai                           # pip install google-genai
         self.client = genai.Client()                       # reads GEMINI_API_KEY (or GOOGLE_API_KEY)
-        self.model = model or os.environ.get("RAG_LLM_MODEL", "gemini-2.5-flash")
+        self.model = model or os.environ.get("RAG_LLM_MODEL", "gemini-3.8-flash")
 
-    def generate(self, question, hits, prompt=None):
+    def generate(self, question, hits, prompt=None, tries=5):
+        import time
         from google.genai import types
-        resp = self.client.models.generate_content(
-            model=self.model, contents=prompt,
-            config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT, max_output_tokens=600, temperature=0.2))
-        return resp.text
+        cfg = types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT, max_output_tokens=600, temperature=0.2)
+        for attempt in range(tries):
+            try:
+                text = self.client.models.generate_content(model=self.model, contents=prompt, config=cfg).text
+                if text:
+                    return text
+            except Exception as e:                      # 503 "high demand", rate limits, network problems
+                print(f"[gemini attempt {attempt + 1}/{tries}] {type(e).__name__}: {str(e)[:120]}", file=sys.stderr)
+            time.sleep(5 * (attempt + 1))
+        # the model could not be reached: fall back to the passages themselves instead of crashing
+        note = "(Gemini was not available, showing the retrieved passages instead.)"
+        return note + "\n" + ExtractiveLLM().generate(question, hits)
 
 
 def get_llm(kind=None):
