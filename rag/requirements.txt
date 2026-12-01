@@ -1,1 +1,9 @@
-# RAG dependencies (add as implemented)
+numpy
+scikit-learn
+pillow
+# image side (only for rag/src/classifier.py)
+torch
+torchvision
+# optional
+# sentence-transformers   (RAG_BACKEND=embeddings)
+# anthropic               (RAG_LLM=anthropic)
