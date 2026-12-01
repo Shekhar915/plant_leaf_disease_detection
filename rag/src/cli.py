@@ -15,7 +15,7 @@ def main():
     p.add_argument("--image")
     p.add_argument("--checkpoint")
     p.add_argument("--backend", choices=["tfidf", "embeddings"], default=None)
-    p.add_argument("--llm", choices=["extractive", "anthropic"], default=None)
+    p.add_argument("--llm", choices=["extractive", "gemini", "anthropic"], default=None)
     p.add_argument("--json", action="store_true")
     a = p.parse_args()
 

@@ -17,7 +17,7 @@ question ---------------------------------------------> AppleAdvisor
 - `data/`  knowledge documents, one markdown file per topic, split into chunks at every `##` heading
 - `src/retriever.py`  chunking, tf-idf search (default, no download) or sentence-transformers search
 - `src/chatbot.py`  `AppleAdvisor`: uses the classifier result, retrieval, guardrails (see below)
-- `src/llm.py`  answer generators: `extractive` (no API, default) or `anthropic` (needs an API key)
+- `src/llm.py`  answer generators: `extractive` (no API, default), `gemini` (needs `GEMINI_API_KEY`) or `anthropic` (needs an API key)
 - `src/prompts.py`  system prompt and prompt template
 - `src/classifier.py`  loads a notebook checkpoint, runs Grad-CAM, turns the result into the dict the advisor expects
 - `src/cli.py`  command line demo
@@ -38,13 +38,14 @@ python -m rag.src.cli --question "What should I do?" --image leaf.jpg --checkpoi
 python -m unittest rag.tests.test_rag -v
 python -m rag.eval.eval_retrieval
 ```
-Optional: `RAG_BACKEND=embeddings` (needs `sentence-transformers`), `RAG_LLM=anthropic` with `ANTHROPIC_API_KEY`
-and optionally `RAG_LLM_MODEL`.
+Optional: `RAG_BACKEND=embeddings` (needs `sentence-transformers`); `RAG_LLM=gemini` with `GEMINI_API_KEY` (`pip install google-genai`),
+or `RAG_LLM=anthropic` with `ANTHROPIC_API_KEY`. `RAG_LLM_MODEL` overrides the model name (Gemini default `gemini-2.5-flash`, check that it is still current).
 
 ## Status and honest limits
 - The documents in `data/` are **starter text written for this project** and marked `status: ... verify`. Check them against
   extension publications (see the plan PDF, section 5) before anyone relies on the advice.
 - The evaluation set is small and written by the team, so recall / MRR are a smoke test, not a benchmark.
+- The Gemini and Anthropic backends were written from the SDK docs but not run (no API key here).
 - The default answer generator only selects sentences from the retrieved text. An LLM gives smoother answers but needs the
   sources check described in the plan (faithfulness review).
 - Only the text part has been tested end to end here. `classifier.py` was tested with randomly initialised checkpoints, not with

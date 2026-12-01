@@ -6,4 +6,5 @@ torch
 torchvision
 # optional
 # sentence-transformers   (RAG_BACKEND=embeddings)
+# google-genai            (RAG_LLM=gemini)
 # anthropic               (RAG_LLM=anthropic)
