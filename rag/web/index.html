@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apple Leaf Advisor</title>
+<style>
+  :root { --green:#2e6b52; --light:#eef5f1; --line:#d5e0da; --text:#1d2b24; --warn:#b4540a; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, Segoe UI, Arial, sans-serif; margin:0; background:#f7faf8; color:var(--text); }
+  header { background:var(--green); color:#fff; padding:18px 24px; }
+  header h1 { margin:0; font-size:1.25rem; }
+  header p { margin:4px 0 0; opacity:.85; font-size:.9rem; }
+  main { max-width:980px; margin:22px auto; padding:0 16px; display:grid; grid-template-columns: 1fr 1fr; gap:18px; }
+  @media (max-width:800px) { main { grid-template-columns: 1fr; } }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; }
+  h2 { margin:0 0 10px; font-size:1rem; color:var(--green); }
+  label { display:block; font-size:.85rem; margin:10px 0 4px; color:#44564d; }
+  textarea, select, input[type=range] { width:100%; }
+  textarea, select { border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; }
+  textarea { min-height:88px; resize:vertical; }
+  button { background:var(--green); color:#fff; border:0; border-radius:8px; padding:10px 16px; font:inherit; cursor:pointer; margin-top:12px; }
+  button:disabled { opacity:.55; cursor:wait; }
+  .chips button { background:var(--light); color:var(--green); border:1px solid var(--line); padding:5px 9px; margin:3px 4px 0 0; font-size:.8rem; }
+  #answer { white-space:pre-wrap; line-height:1.5; }
+  .src { font-size:.85rem; padding:6px 0; border-top:1px solid var(--line); }
+  .badge { display:inline-block; background:#fdf0e2; color:var(--warn); border-radius:20px; padding:2px 9px; font-size:.75rem; margin:0 4px 6px 0; }
+  .muted { color:#6b7d74; font-size:.82rem; }
+  img.cam { max-width:100%; border-radius:8px; margin-top:8px; }
+  .full { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Apple Leaf Advisor</h1>
+  <p>Ask about apple scab, black rot and cedar apple rust. Answers come from the knowledge base in <code>rag/data</code>, with sources.</p>
+</header>
+<main>
+  <section class="card">
+    <h2>1. Your question</h2>
+    <textarea id="q" placeholder="For example: How does apple scab survive the winter?"></textarea>
+    <div class="chips" id="chips"></div>
+
+    <h2 style="margin-top:16px">2. Image result (optional)</h2>
+    <label for="label">What did the classifier predict?</label>
+    <select id="label">
+      <option value="">no image result</option>
+      <option value="Apple___Apple_scab">Apple scab</option>
+      <option value="Apple___Black_rot">Black rot</option>
+      <option value="Apple___Cedar_apple_rust">Cedar apple rust</option>
+      <option value="Apple___healthy">Healthy</option>
+    </select>
+    <label for="conf">Confidence: <b id="confv">90</b>%</label>
+    <input type="range" id="conf" min="10" max="100" value="90">
+
+    <div id="photo" style="display:none">
+      <label for="file">Or upload a leaf photo (uses the configured checkpoint)</label>
+      <input type="file" id="file" accept="image/*">
+    </div>
+
+    <label for="llm">Answer writer</label>
+    <select id="llm"></select>
+    <button id="go">Ask</button>
+  </section>
+
+  <section class="card">
+    <h2>Answer</h2>
+    <div id="flags"></div>
+    <div id="diag" class="muted"></div>
+    <div id="answer" class="muted">The answer appears here.</div>
+    <img id="cam" class="cam" style="display:none" alt="Grad-CAM heatmap">
+    <h2 style="margin-top:16px">Sources</h2>
+    <div id="sources" class="muted">-</div>
+  </section>
+  <p class="muted full">The assistant does not give doses or products. The knowledge documents are starter text and should be checked against extension publications.</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const examples = ["How does apple scab survive the winter?", "What does cedar apple rust look like?", "What is frogeye leaf spot?",
+                  "How do I tell scab from black rot from rust?", "What dose of fungicide should I spray?"];
+examples.forEach(t => { const b = document.createElement("button"); b.textContent = t; b.onclick = () => { $("q").value = t; }; $("chips").appendChild(b); });
+$("conf").oninput = () => $("confv").textContent = $("conf").value;
+
+fetch("/config").then(r => r.json()).then(c => {
+  $("photo").style.display = c.photo_upload ? "block" : "none";
+  c.llms.forEach(o => { const e = document.createElement("option"); e.value = o.id; e.textContent = o.name; $("llm").appendChild(e); });
+});
+
+function fileToB64(f) {
+  return new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result.split(",")[1]); r.readAsDataURL(f); });
+}
+
+$("go").onclick = async () => {
+  const q = $("q").value.trim();
+  if (!q) { $("q").focus(); return; }
+  $("go").disabled = true; $("go").textContent = "Thinking...";
+  const body = { question: q, llm: $("llm").value, label: $("label").value, confidence: $("conf").value / 100 };
+  if ($("file") && $("file").files[0]) body.image_b64 = await fileToB64($("file").files[0]);
+  try {
+    const res = await fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await res.json();
+    if (d.error) throw new Error(d.error);
+    $("answer").classList.remove("muted");
+    $("answer").textContent = d.answer;
+    $("flags").innerHTML = (d.flags || []).map(f => `<span class="badge">${f.replace(/_/g, " ")}</span>`).join("");
+    $("diag").textContent = d.diagnosis_text || "";
+    $("sources").innerHTML = (d.sources || []).map(s => `<div class="src">[${s.n}] <b>${s.title}</b> - ${s.heading} <span class="muted">(score ${s.score})</span></div>`).join("") || "-";
+    if (d.cam_png) { $("cam").src = "data:image/png;base64," + d.cam_png; $("cam").style.display = "block"; } else { $("cam").style.display = "none"; }
+  } catch (e) {
+    $("answer").classList.add("muted"); $("answer").textContent = "Error: " + e.message;
+  }
+  $("go").disabled = false; $("go").textContent = "Ask";
+};
+</script>
+</body>
+</html>
