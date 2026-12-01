@@ -1,0 +1,104 @@
+"""Small web page for the advisor. Uses only the standard library for the server.
+
+  python -m rag.app            then open  http://localhost:8000
+
+Settings come from the .env file in the repository root (see .env.example)."""
+import base64
+import io
+import json
+import os
+import tempfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from .src.chatbot import AppleAdvisor
+from .src.llm import ExtractiveLLM, get_llm
+from .src.retriever import Retriever
+
+PAGE = (Path(__file__).parent / "web" / "index.html").read_bytes()
+CHECKPOINT = os.environ.get("RAG_CHECKPOINT", "")
+PORT = int(os.environ.get("RAG_PORT", "8000"))
+
+retriever = Retriever()
+advisors = {"extractive": AppleAdvisor(retriever=retriever, llm=ExtractiveLLM())}
+LLM_CHOICES = [{"id": "extractive", "name": "Passages only (no AI model)"}]
+if os.environ.get("RAG_LLM", "extractive") != "extractive":
+    try:
+        llm = get_llm()
+        advisors[llm.name] = AppleAdvisor(retriever=retriever, llm=llm)
+        LLM_CHOICES.insert(0, {"id": llm.name, "name": f"{llm.name} ({getattr(llm, 'model', '')})"})
+    except Exception as e:                       # missing package or key: the page still works without the model
+        print("LLM not available, using passages only:", e)
+
+
+def cam_png(arr, cam):
+    from matplotlib import cm
+    from PIL import Image
+    heat = cm.jet(cam)[..., :3]
+    out = (0.55 * arr + 0.45 * heat).clip(0, 1)
+    buf = io.BytesIO()
+    Image.fromarray((out * 255).astype("uint8")).save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def answer(payload):
+    advisor = advisors.get(payload.get("llm")) or next(iter(advisors.values()))
+    if payload.get("model") and hasattr(advisor.llm, "model"):
+        advisor.llm.model = payload["model"]            # model chosen in the page
+    diagnosis, cam_b64, diag_text = None, None, ""
+    if payload.get("image_b64") and CHECKPOINT:
+        from .src.classifier import diagnose
+        with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as f:
+            f.write(base64.b64decode(payload["image_b64"]))
+        try:
+            diagnosis, cam, arr = diagnose(f.name, CHECKPOINT)
+            cam_b64 = cam_png(arr, cam)
+        finally:
+            os.unlink(f.name)
+    elif payload.get("label"):
+        diagnosis = {"label": payload["label"], "confidence": float(payload.get("confidence", 0.9))}
+    if diagnosis:
+        diag_text = f"Image result: {diagnosis['label'].replace('Apple___', '')} ({diagnosis['confidence']:.0%})"
+        if diagnosis.get("cam_summary"):
+            diag_text += f" - {diagnosis['cam_summary']}"
+    res = advisor.ask(payload["question"], diagnosis)
+    res.update(diagnosis_text=diag_text, cam_png=cam_b64, model_used=getattr(advisor.llm, "last_model", None))
+    return res
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _send(self, code, body, ctype="application/json"):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path in ("/", "/index.html"):
+            self._send(200, PAGE, "text/html; charset=utf-8")
+        elif self.path == "/config":
+            self._send(200, json.dumps({"photo_upload": bool(CHECKPOINT), "llms": LLM_CHOICES}).encode())
+        else:
+            self._send(404, b'{"error": "not found"}')
+
+    def do_POST(self):
+        if self.path != "/ask":
+            return self._send(404, b'{"error": "not found"}')
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+            payload = json.loads(self.rfile.read(n))
+            if not str(payload.get("question", "")).strip():
+                raise ValueError("empty question")
+            self._send(200, json.dumps(answer(payload)).encode())
+        except Exception as e:
+            self._send(400, json.dumps({"error": f"{type(e).__name__}: {e}"}).encode())
+
+    def log_message(self, fmt, *args):
+        print("%s - %s" % (self.address_string(), fmt % args))
+
+
+if __name__ == "__main__":
+    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    print(f"Apple Leaf Advisor running at http://localhost:{PORT}  (Ctrl+C to stop)")
+    server.serve_forever()
