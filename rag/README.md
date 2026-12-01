@@ -39,7 +39,7 @@ python -m unittest rag.tests.test_rag -v
 python -m rag.eval.eval_retrieval
 ```
 Optional: `RAG_BACKEND=embeddings` (needs `sentence-transformers`); `RAG_LLM=gemini` with `GEMINI_API_KEY` (`pip install google-genai`),
-or `RAG_LLM=anthropic` with `ANTHROPIC_API_KEY`. `RAG_LLM_MODEL` overrides the model name (Gemini default `gemini-2.5-flash`, check that it is still current).
+or `RAG_LLM=anthropic` with `ANTHROPIC_API_KEY`. `RAG_LLM_MODEL` overrides the model name (Gemini default `gemini-3.8-flash`; older names such as gemini-2.5-flash are retired for new accounts).
 
 ## Status and honest limits
 - The documents in `data/` are **starter text written for this project** and marked `status: ... verify`. Check them against
