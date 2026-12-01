@@ -54,20 +54,28 @@ class GeminiLLM:
         from google import genai                           # pip install google-genai
         self.client = genai.Client()                       # reads GEMINI_API_KEY (or GOOGLE_API_KEY)
         self.model = model or os.environ.get("RAG_LLM_MODEL", "gemini-3.8-flash")
+        # tried in this order when the chosen model is out of quota (429), missing (404) or overloaded (503)
+        self.fallbacks = [m.strip() for m in os.environ.get("RAG_LLM_FALLBACKS", "").split(",") if m.strip()]
+        self.last_model = None
 
-    def generate(self, question, hits, prompt=None, tries=5):
+    def generate(self, question, hits, prompt=None, tries=2):
         import time
         from google.genai import types
         cfg = types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT, max_output_tokens=600, temperature=0.2)
-        for attempt in range(tries):
-            try:
-                text = self.client.models.generate_content(model=self.model, contents=prompt, config=cfg).text
-                if text:
-                    return text
-            except Exception as e:                      # 503 "high demand", rate limits, network problems
-                print(f"[gemini attempt {attempt + 1}/{tries}] {type(e).__name__}: {str(e)[:120]}", file=sys.stderr)
-            time.sleep(5 * (attempt + 1))
-        # the model could not be reached: fall back to the passages themselves instead of crashing
+        for model in [self.model] + [m for m in self.fallbacks if m != self.model]:
+            for attempt in range(tries):
+                try:
+                    text = self.client.models.generate_content(model=model, contents=prompt, config=cfg).text
+                    if text:
+                        self.last_model = model
+                        return text
+                except Exception as e:
+                    print(f"[gemini {model}, attempt {attempt + 1}/{tries}] {type(e).__name__}: {str(e)[:100]}", file=sys.stderr)
+                    if "429" in str(e) or "404" in str(e):      # quota or missing model: waiting will not help
+                        break
+                    time.sleep(3 * (attempt + 1))               # 503 overload: short wait, then retry
+        # no model could be reached: show the retrieved passages instead of crashing
+        self.last_model = None
         note = "(Gemini was not available, showing the retrieved passages instead.)"
         return note + "\n" + ExtractiveLLM().generate(question, hits)
 
