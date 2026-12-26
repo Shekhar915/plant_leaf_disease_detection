@@ -90,7 +90,7 @@ async function send(text) {
   busy = true; $("go").disabled = true; $("chips").innerHTML = "";
   bubble("user", text);
   const ans = bubble("assistant", ""); const t = ans.querySelector(".t");
-  let full = "";
+  let full = "", allSources = [];
   try {
     const res = await fetch("/ask_stream", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: text, llm: $("llm").value, history: history.slice(-8), diagnosis }) });
@@ -101,8 +101,12 @@ async function send(text) {
       if (ev.type === "delta") { full += ev.data; t.textContent = full; $("chat").scrollTop = $("chat").scrollHeight; }
       if (ev.type === "meta") {
         (ev.data.flags || []).forEach(f => { const s = document.createElement("span"); s.className = "badge"; s.textContent = f.replace(/_/g, " "); ans.insertBefore(s, t); });
-        if ((ev.data.sources || []).length) { const d = document.createElement("div"); d.className = "src";
-          d.textContent = "Sources: " + ev.data.sources.map(s => `[${s.n}] ${s.title} - ${s.heading}`).join("  |  "); ans.appendChild(d); }
+        allSources = ev.data.sources || [];
+      }
+      if (ev.type === "cited") {          // show only the sources the answer actually cites
+        const used = allSources.filter(s => ev.data.includes(s.n));
+        if (used.length) { const d = document.createElement("div"); d.className = "src";
+          d.textContent = "Sources: " + used.map(s => `[${s.n}] ${s.title} - ${s.heading}`).join("  |  "); ans.appendChild(d); }
       }
     };
     for (;;) {

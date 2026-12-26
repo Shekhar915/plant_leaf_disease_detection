@@ -116,9 +116,12 @@ if prompt:
             for f in meta["flags"]:
                 st.warning(f.replace("_", " "))
             box, text = st.empty(), ""
-            for _, piece in stream:                 # text appears as it is written
-                text += piece
-                box.text(text)
+            for kind, piece in stream:              # text appears as it is written
+                if kind == "cited":
+                    meta["sources"] = [x for x in meta["sources"] if x["n"] in piece]     # show only the sources the answer cites
+                else:
+                    text += piece
+                    box.text(text)
         except Exception as e:
             text, meta = f"Error: {type(e).__name__}: {e}", {"flags": [], "sources": []}
             st.error(text)

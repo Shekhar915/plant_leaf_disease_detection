@@ -4,7 +4,7 @@ import os
 import sys
 import re
 
-from .prompts import SYSTEM_PROMPT
+from .prompts import GENERAL_SYSTEM_PROMPT, SYSTEM_PROMPT
 
 _WORD = re.compile(r"[a-z]{3,}")
 
@@ -33,6 +33,39 @@ class PlainText:
         return "".join(out)
 
 
+META = re.compile(r"((provided|given|supplied|above|available) (context|passages?|documents?|sources?|text|information))|"
+                  r"((context|passages?|documents?|sources?) (does|do|did) not)|"
+                  r"(not (mentioned|specified|described|covered|included|contained|found) in (the|my) (context|passages?|documents?|sources?))|"
+                  r"(according to the (context|passages?))|(i (do not|don't) have (enough )?information)", re.I)
+
+
+class SentenceFilter:
+    """Streams text sentence by sentence and drops sentences that talk about missing context or documents (meta talk the
+    user should never see)."""
+
+    def __init__(self):
+        self.buf = ""
+        self.sent_any = False
+
+    def feed(self, text, final=False):
+        self.buf += text
+        out = []
+        while True:
+            m = re.search(r"([.!?]+[\)\]]*(\s+|$)|\n)", self.buf)
+            if not m or (m.end() == len(self.buf) and not final and not m.group(0).endswith(("\n", " "))):
+                break
+            sentence, self.buf = self.buf[:m.end()], self.buf[m.end():]
+            if not META.search(sentence):
+                out.append(sentence)
+        if final and self.buf:
+            if not META.search(self.buf):
+                out.append(self.buf)
+            self.buf = ""
+        res = "".join(out)
+        self.sent_any = self.sent_any or bool(res.strip())
+        return res
+
+
 def plain(text):
     return PlainText().feed(text).replace("\n\n\n", "\n\n")
 
@@ -42,7 +75,7 @@ class ExtractiveLLM:
     and returns the best ones, each with its source number."""
     name = "extractive"
 
-    def generate(self, question, hits, prompt=None, max_sentences=4):
+    def generate(self, question, hits, prompt=None, max_sentences=4, general=False):
         q = _words(question)
         scored = []
         for n, (chunk, score) in enumerate(hits, start=1):
@@ -56,7 +89,7 @@ class ExtractiveLLM:
         best = sorted(scored[:max_sentences], key=lambda t: t[1])
         return "\n".join(f"- {s} [{n}]" for _, n, s in best)
 
-    def stream(self, question, hits, prompt=None):
+    def stream(self, question, hits, prompt=None, general=False):
         text = self.generate(question, hits, prompt)
         for i in range(0, len(text), 24):
             yield text[i:i + 24]
@@ -73,10 +106,10 @@ class GeminiLLM:
         self.fallbacks = [m.strip() for m in os.environ.get("RAG_LLM_FALLBACKS", "").split(",") if m.strip()]
         self.last_model = None
 
-    def generate(self, question, hits, prompt=None, tries=2):
+    def generate(self, question, hits, prompt=None, tries=2, general=False):
         import time
         from google.genai import types
-        cfg = types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT, max_output_tokens=2000, temperature=0.2)
+        cfg = types.GenerateContentConfig(system_instruction=GENERAL_SYSTEM_PROMPT if general else SYSTEM_PROMPT, max_output_tokens=2000, temperature=0.2)
         for model in [self.model] + [m for m in self.fallbacks if m != self.model]:
             for attempt in range(tries):
                 try:
@@ -91,13 +124,13 @@ class GeminiLLM:
                     time.sleep(3 * (attempt + 1))               # 503 overload: short wait, then retry
         # no model could be reached: show the retrieved passages instead of crashing
         self.last_model = None
-        note = "(Gemini was not available, showing the retrieved passages instead.)"
+        note = "The AI model is busy right now, so here are the most relevant passages from my reference documents:"
         return note + "\n" + ExtractiveLLM().generate(question, hits)
 
 
-def _gemini_stream(self, question, hits, prompt=None):
+def _gemini_stream(self, question, hits, prompt=None, general=False):
     from google.genai import types
-    cfg = types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT, max_output_tokens=2000, temperature=0.2)
+    cfg = types.GenerateContentConfig(system_instruction=GENERAL_SYSTEM_PROMPT if general else SYSTEM_PROMPT, max_output_tokens=2000, temperature=0.2)
     for model in [self.model] + [m for m in self.fallbacks if m != self.model]:
         started = False
         try:
@@ -113,7 +146,7 @@ def _gemini_stream(self, question, hits, prompt=None):
             if started:                                  # broke off half way: keep what the user already saw
                 return
     self.last_model = None
-    yield "(Gemini was not available, showing the retrieved passages instead.)\n"
+    yield "The AI model is busy right now, so here are the most relevant passages from my reference documents:\n"
     yield from ExtractiveLLM().stream(question, hits)
 
 

@@ -2,8 +2,8 @@
 import os
 import re
 
-from .llm import PlainText, get_llm, plain
-from .prompts import build_prompt
+from .llm import PlainText, SentenceFilter, get_llm, plain
+from .prompts import build_general_prompt, build_prompt
 from .retriever import Retriever
 
 LABEL_TO_DISEASE = {
@@ -47,6 +47,9 @@ def disease_in_question(question):
 
 DISEASE_QUERY = {"apple_scab": "apple scab", "black_rot": "apple black rot frogeye leaf spot", "cedar_apple_rust": "cedar apple rust",
                  "healthy": "healthy apple leaf"}
+LOOK_WORDS = re.compile(r"\b(look(s|ing)?( like)?|appear(s|ance)?|identify|recogni[sz]e|symptoms?|sign(s)?|describe|description|spots?)\b", re.I)
+APPLE_TOPIC = re.compile(r"\b(apple|apples|orchard|tree|trees|leaf|leaves|fruit|fruits|scab|rust|rot|canker|blight|mildew|fungus|fungal|"
+                         r"disease|diseases|spray|prune|pruning|crab ?apple|juniper|cedar|plant|crop)\b", re.I)
 FOLLOW_UP = re.compile(r"\b(it|its|this|that|these|those|they|them|there|also|and|too|again|more|else|same)\b", re.I)
 
 
@@ -59,11 +62,13 @@ def _last_user_question(history):
 
 NOT_APPLE = ("The image classifier thinks this is '{label}' ({conf:.0%}), which is not an apple leaf. This advisor only has "
              "documents about apple diseases, so I cannot give reliable advice for it. Please upload an apple leaf photo or ask a local expert.")
-NO_INFO = "I don't have information about that in my documents, so I would rather not guess. Please ask a local expert."
+NO_INFO = ("I can help with apple trees and apple leaf diseases such as scab, black rot and cedar apple rust. "
+           "Could you ask something about those?")
+BUSY = "I could not put an answer together just now. Please try asking again in a moment."
 
 
 class AppleAdvisor:
-    def __init__(self, retriever=None, llm=None, conf_threshold=None, min_score=0.1, k=4):
+    def __init__(self, retriever=None, llm=None, conf_threshold=None, min_score=0.1, k=5):
         self.retriever = retriever or Retriever()
         self.llm = llm or get_llm()
         # PlantWild uses label smoothing, so correct predictions average ~0.64 confidence (wrong ones ~0.37) in the notebook
@@ -99,13 +104,17 @@ class AppleAdvisor:
             disease = disease or disease_in_question(previous)
         if disease in DISEASE_QUERY and diagnosis and not DISEASE_QUERY[disease].split()[0] in query.lower():
             query += " " + DISEASE_QUERY[disease]               # 'what is this?' with a photo: search for the diagnosed disease
+        if LOOK_WORDS.search(question):
+            query += " symptoms on leaves spots lesions appearance"       # 'what does it look like' -> the symptoms text
         if ACTION_WORDS.search(question):          # 'what can I do' style questions: also look at the management text
             query += ' prevention and management'
         hits = self.retriever.search(query, k=self.k, disease=disease)
         if not hits or hits[0][1] < self.min_score:
             flags.append("no_relevant_context")
+            if APPLE_TOPIC.search(question) or APPLE_TOPIC.search(previous or ""):     # on topic but not in the documents
+                return None, ([], build_general_prompt(question, diagnosis, history), disease, flags, True)
             return self._result(NO_INFO, [], disease, flags), None
-        return None, (hits, build_prompt(question, diagnosis, hits, history), disease, flags)
+        return None, (hits, build_prompt(question, diagnosis, hits, history), disease, flags, False)
 
     def _low_conf_note(self, diagnosis):
         return (f"The image result is uncertain ({diagnosis['confidence']:.0%}). Please take a clearer photo or ask an expert. "
@@ -116,8 +125,8 @@ class AppleAdvisor:
         early, ctx = self._prepare(question, diagnosis, history)
         if early:
             return early
-        hits, prompt, disease, flags = ctx
-        answer = plain(self.llm.generate(question, hits, prompt=prompt))
+        hits, prompt, disease, flags, general = ctx
+        answer = "".join(self._clean_stream(question, hits, prompt, general)) or BUSY
         if "low_confidence" in flags:
             answer = self._low_conf_note(diagnosis) + answer
         return self._result(answer, hits, disease, flags)
@@ -130,18 +139,31 @@ class AppleAdvisor:
             yield "meta", early
             yield "delta", answer
             return
-        hits, prompt, disease, flags = ctx
+        hits, prompt, disease, flags, general = ctx
         meta = self._result("", hits, disease, flags)
         meta.pop("answer")
         yield "meta", meta
         if "low_confidence" in flags:
             yield "delta", self._low_conf_note(diagnosis)
-        cleaner = PlainText()
-        for piece in self.llm.stream(question, hits, prompt=prompt):
-            out = cleaner.feed(piece)
-            if out:
-                yield "delta", out
+        sent, text = False, ""
+        for out in self._clean_stream(question, hits, prompt, general):
+            sent, text = True, text + out
+            yield "delta", out
+        if not sent:
+            yield "delta", BUSY
+        yield "cited", sorted({int(n) for grp in re.findall(r"\[([\d,\s]+)\]", text) for n in re.findall(r"\d+", grp)})
         meta["model_used"] = getattr(self.llm, "last_model", None)
+
+    def _clean_stream(self, question, hits, prompt, general):
+        """LLM text -> plain text, without sentences that talk about missing context or documents."""
+        cleaner, filt = PlainText(), SentenceFilter()
+        for piece in self.llm.stream(question, hits, prompt=prompt, general=general):
+            out = filt.feed(cleaner.feed(piece))
+            if out:
+                yield out
+        tail = filt.feed("", final=True)
+        if tail:
+            yield tail
 
     @staticmethod
     def _result(answer, hits, disease, flags):

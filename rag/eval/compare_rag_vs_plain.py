@@ -97,7 +97,7 @@ def main():
         if early:                                    # refused or no context: not a fair comparison item
             print(f"[{i}] skipped (guardrail): {q}")
             continue
-        hits, prompt, _, _ = ctx
+        hits, prompt = ctx[0], ctx[1]
         context = "\n\n".join(c.text for c, _ in hits)
         rag_answer = plain(llm.generate(q, hits, prompt=prompt))
         plain_answer = generate_plain(llm, q)
