@@ -1,7 +1,7 @@
 """Try the chatbot from the terminal (run from the repository root):
 
   python -m rag.src.cli --question "What does apple scab look like?"
-  python -m rag.src.cli --question "What should I do?" --image leaf.jpg --checkpoint Swin_T.pth
+  python -m rag.src.cli --question "What should I do?" --image leaf.jpg --checkpoint rag/checkpoints/convnext_tiny_plantwild.pth
 """
 import argparse
 import json
@@ -15,7 +15,7 @@ def main():
     p.add_argument("--image")
     p.add_argument("--checkpoint")
     p.add_argument("--backend", choices=["tfidf", "embeddings"], default=None)
-    p.add_argument("--llm", choices=["extractive", "gemini", "anthropic"], default=None)
+    p.add_argument("--llm", choices=["extractive", "gemini"], default=None)
     p.add_argument("--json", action="store_true")
     a = p.parse_args()
 
