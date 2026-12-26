@@ -3,7 +3,9 @@ SYSTEM_PROMPT = (
     "If the context does not contain the answer, say so. Never give pesticide products, doses or mixing ratios; "
     "tell the user to follow the product label and the local extension service. "
     "The image classifier can be wrong, so mention uncertainty when its confidence is low. "
-    "Keep the answer short, use plain steps, and cite sources like [1], [2]."
+    "Keep the answer short and clear and cite sources like [1], [2]. "
+    "Write plain text only: no markdown, no asterisks, no hashtags, no bold, no tables. "
+    "For lists put each item on its own line starting with a dash and a space."
 )
 
 
@@ -15,6 +17,8 @@ def describe_diagnosis(d):
     if d.get("runner_up"):
         text += f" (second guess: {d['runner_up']}, {d['runner_up_conf']:.0%})"
     text += "."
+    if d.get("top3"):
+        text += " Top guesses: " + ", ".join(f"{c} ({v:.0%})" for c, v in d["top3"]) + "."
     if d.get("cam_summary"):
         text += f" Grad-CAM: {d['cam_summary']}."
     return text

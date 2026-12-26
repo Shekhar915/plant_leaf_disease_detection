@@ -1,0 +1,91 @@
+\chapter{Introduction}
+\label{ch:intro}
+
+\section{Background and motivation}
+\label{sec:background}
+
+Crop diseases are one of the quieter threats to food security. \citet{savary2019} estimated that pathogens and pests together remove somewhere between roughly 17\% and 30\% of the yield of the world's five most important food crops, and that the burden is heaviest in regions where food is already scarce. A single bad season can decide whether a smallholder family can pay for seed and school fees in the next one.
+
+What makes this loss avoidable in principle is that most diseases can be managed if they are recognised early. In practice, recognition is the bottleneck. An agronomist can tell leaf rust from a nutrient deficiency in a few seconds, but there are very few agronomists per farm, and a visit takes days to arrange. In the meantime a farmer usually guesses, asks a neighbour, or sprays whatever is available. A wrong guess costs money, delays the correct treatment, and may add chemical inputs the crop never needed.
+
+Deep learning offers a way to put some of that expertise into a phone. \citet{mohanty2016} showed that a CNN trained on the PlantVillage collection \citep{hughes2015} could separate 38 crop--disease classes with very high accuracy, and many studies have since reproduced and extended that result. Because labelled field images are scarce, most of this work starts from networks pretrained on ImageNet and adapts them to the new task, a strategy known as transfer learning \citep{yosinski2014}. Two limitations keep this from being the end of the story. The first is that a label on its own is not advice. Being told that a leaf has ``apple scab'' helps only if the farmer also knows what apple scab is, how urgent it is, and what can sensibly be done about it. The second is that models trained on tidy laboratory photographs often struggle when the photograph is taken in a field, with a hand in the frame, uneven light and several leaves at once \citep{barbedo2018}.
+
+Large language models (LLMs) look like a natural answer to the first limitation, because they can explain a disease in plain language. They bring their own risk. A language model that answers from its internal memory can produce fluent statements that are simply false, a behaviour usually called hallucination \citep{ji2023}. In agriculture a confident but wrong recommendation is more than an inconvenience. Retrieval-augmented generation (RAG) was proposed to reduce this problem by first retrieving passages from an external collection and then asking the model to answer from those passages \citep{lewis2020}. If the collection is made of reviewed extension publications, the answer can be traced back to a named source.
+
+This dissertation combines the two ideas. A CNN reads the photograph and proposes a diagnosis; a RAG advisor then answers the farmer's questions using trusted documents; and Grad-CAM \citep{selvaraju2017} is used to inspect where the network was looking when it made its decision.
+
+\section{Problem statement}
+\label{sec:problem}
+
+The project addresses three connected problems.
+
+First, image classifiers that look excellent on curated benchmarks may be much weaker on realistic photographs, and it is rarely clear from a single accuracy figure whether a model has learned the disease or merely memorised the training images. Second, even a correct diagnosis stops short of what a farmer needs, which is an explanation and a sensible next step that does not rely on the unchecked memory of a language model. Third, a diagnosis presented without any indication of how it was reached is hard to trust, particularly when the classifier is wrong a good share of the time, as it inevitably will be on a task with dozens of visually similar classes.
+
+The practical question that follows is how far a modest, well-regularised CNN can be pushed on genuinely difficult field images, how honestly its remaining weaknesses can be measured, and whether its output can be connected to a grounded advisory step in a way that stays within safe limits.
+
+\section{Aim, research questions and objectives}
+\label{sec:aims}
+
+The aim of the project is to design, train and evaluate a prototype that classifies crop diseases from leaf photographs and supports the farmer with source-grounded advice, while measuring openly how reliable each stage is.
+
+Three research questions guide the work.
+
+\begin{description}[leftmargin=2.2cm,style=nextline]
+  \item[RQ1] Which ImageNet-pretrained CNN architecture gives the best test accuracy and macro F1 on the 89-class PlantWild dataset when all models are trained under the same conditions, and how much does pretraining contribute compared with training from scratch?
+  \item[RQ2] How large is the generalisation gap of the best model, what causes it, and which regularisation methods reduce it without a meaningful loss of accuracy?
+  \item[RQ3] Can a retrieval-augmented advisor, fed by the classifier's output and a small library of trusted extension documents, give answers that cite their sources and refuse unsafe requests such as pesticide dosing?
+\end{description}
+
+% TODO (decide with supervisor): the proposal also had an RQ on farmer trust in
+% Grad-CAM explanations and RAGAS scoring. The notebook does not contain a user
+% study or RAGAS results. Either add that work or keep it as future work (Ch. 5).
+
+The research questions are addressed through the following objectives.
+
+\begin{enumerate}[label=O\arabic*.]
+  \item Review the literature on CNN-based plant disease recognition, transfer learning, overfitting control, explainability and retrieval-augmented generation.
+  \item Prepare the PlantWild dataset with its official split, remove duplicate photographs so that no image appears in both training and test data, and analyse the class distribution and image characteristics.
+  \item Compare eight pretrained CNNs and one network trained from scratch using accuracy, macro F1 and balanced accuracy, selecting the best model on validation data only.
+  \item Measure overfitting with a consistent definition, test a set of methods one change at a time, and confirm the final configuration with three random seeds.
+  \item Examine the errors of the final model through class-wise analysis, a background-masking test and Grad-CAM, and report its size and speed for use on a phone.
+  \item Build a RAG advisor with a curated document library, source citations and safety guardrails, and connect it to the classifier output in a simple web interface.
+\end{enumerate}
+
+\section{Why PlantWild instead of PlantVillage}
+\label{sec:why-plantwild}
+
+The original plan for this project used a selected subset of PlantVillage. That choice did not survive the first experiments. On the four apple classes of PlantVillage, all four models tested (ResNet50, DenseNet121, EfficientNet-B0 and ConvNeXt-Tiny) reached 100\% accuracy. This is not evidence that the models are equally good. It reflects the fact that PlantVillage photographs show a single leaf against a plain background under controlled light, which makes the task almost trivial and leaves nothing to compare.
+
+PlantWild \citep{wei2024} was built to be harder on purpose. It contains 18,542 photographs, about 2.7 GB in total, collected from the internet and checked by experts. The photographs fall into 89 classes, of which 56 are diseases and 33 are healthy plants. Their sizes range from a few dozen pixels to nearly 7,000 pixels on the longer side, the backgrounds are cluttered, and many images show several leaves at once. The class sizes are uneven, with the largest class about thirteen times the size of the smallest. These properties are what a farmer's phone camera actually produces, so results on PlantWild say more about field use than results on PlantVillage can. The price is lower accuracy, which is expected, and a larger and more interesting overfitting problem, which becomes one of the central threads of this dissertation.
+
+\section{Overview of the proposed system}
+\label{sec:overview}
+
+The prototype follows the path a farmer's question would take. A photograph of a leaf is passed to the CNN, which returns the most likely class together with a confidence value. Grad-CAM then produces a heatmap showing which parts of the photograph raised the score of that class. The class label, and the confidence attached to it, are handed to the advisor. The advisor searches its document library for passages that match both the label and the farmer's question, passes the best passages to an answer-writing model, and returns a short answer in which each statement is tied to a numbered source.
+
+Two design decisions are worth stating early. The first is that the advisor treats the classifier as fallible. When the confidence is low, the answer begins with a warning, and the label is not used to narrow the search, so a wrong prediction cannot quietly steer the advice. The second is that the advisor has a fixed boundary. Questions about pesticide products, doses or mixing ratios are refused and redirected to the product label and the local extension service, because approved products and legal limits differ between regions and a student prototype is not an authority on them.
+
+\section{Scope and contributions}
+\label{sec:scope}
+
+The work is limited in several deliberate ways. The classifier is trained and evaluated on PlantWild only; no new photographs were collected, and no field trial with farmers was carried out. The advisor covers a small library of extension documents focused on apple diseases rather than the full set of 89 classes. The prototype is a research demonstration and not a product, and nothing it says should be treated as agronomic advice without confirmation from a local extension service.
+
+Within those limits, the dissertation makes the following contributions.
+
+\begin{itemize}
+  \item A like-for-like comparison of eight pretrained CNNs, from AlexNet \citep{krizhevsky2012} to ConvNeXt-Tiny \citep{liu2022}, plus a from-scratch baseline, on a realistic 89-class dataset, with duplicates removed and the final model chosen on validation data.
+  \item A definition of the overfitting gap as clean training accuracy minus validation accuracy, measured after every epoch, together with a breakdown showing how much of the apparent gap during training is caused by augmentation and dropout rather than by memorisation.
+  \item A sequence of controlled experiments showing that strong augmentation and stochastic depth \citep{huang2016} are the most useful regularisers for this task, while several popular alternatives bring no clear benefit.
+  \item A final model, ConvNeXt-Tiny \citep{liu2022} trained for 30 epochs with stochastic depth of 0.5, that reaches $72.7\% \pm 0.2$ test accuracy over three seeds, together with a candidate small model for phones.
+  \item A working RAG advisor that cites its sources and refuses to give pesticide products or doses.
+\end{itemize}
+
+\section{Ethical considerations}
+\label{sec:ethics}
+
+The project uses only publicly available photographs of plants, and no personal data about people were collected or processed. The main ethical concern is therefore not privacy but the consequences of advice. A farmer who trusts a wrong diagnosis may lose a crop or apply an unsuitable chemical. For this reason the system reports its uncertainty, cites its sources, refuses to prescribe doses, and is described throughout as a research prototype. The reference documents used by the advisor come from university and government extension services, and each one is credited in the bibliography. Finally, the dissertation states the weaknesses of the work plainly, including the fact that early experiments looked at test results while the number of training epochs was being chosen, which may make the reported test accuracy slightly optimistic.
+
+\section{Structure of the dissertation}
+\label{sec:structure}
+
+Chapter~\ref{ch:intro} has set out the motivation, problem, research questions and objectives. Chapter~2 reviews the literature on CNN-based plant disease recognition, transfer learning, regularisation, explainability and retrieval-augmented generation, and identifies the gap this project addresses. Chapter~3 describes the dataset, the preprocessing, the models, the training procedure, the evaluation metrics and the design of the RAG advisor. Chapter~4 reports the results of the model comparison, the overfitting analysis, the regularisation experiments, the error analysis and the evaluation of the advisor. Chapter~5 discusses what the findings mean, states the limitations honestly, and suggests directions for future work.

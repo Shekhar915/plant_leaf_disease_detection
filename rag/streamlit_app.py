@@ -15,14 +15,15 @@ from rag import app as backend          # builds the retriever and the answer wr
 
 st.set_page_config(page_title="Apple Leaf Advisor", page_icon="🍎", layout="wide")
 st.title("Apple Leaf Advisor")
-st.caption("Ask about apple scab, black rot and cedar apple rust. Answers come from the knowledge base in rag/data, with sources.")
+st.caption("Ask about apple scab, black rot and cedar apple rust. Answers are streamed from the reference documents in rag/data and rag/docs, with sources.")
 
 LABELS = {
     "no image result": "",
-    "Apple scab": "Apple___Apple_scab",
-    "Black rot": "Apple___Black_rot",
-    "Cedar apple rust": "Apple___Cedar_apple_rust",
-    "Healthy": "Apple___healthy",
+    "Apple scab": "apple scab",
+    "Black rot": "apple black rot",
+    "Cedar apple rust": "apple rust",
+    "Apple mosaic virus": "apple mosaic virus",
+    "Healthy apple leaf": "apple leaf",
 }
 EXAMPLES = ["How does apple scab survive the winter?", "What does cedar apple rust look like?",
             "What is frogeye leaf spot?", "How do I tell scab from black rot from rust?",
@@ -60,30 +61,38 @@ if st.button("Ask", type="primary") and question.strip():
     payload = {"question": question, "llm": llm_id, "model": model_name, "label": LABELS[label_name], "confidence": confidence}
     if photo is not None:
         payload["image_b64"] = base64.b64encode(photo.getvalue()).decode()
-    with st.spinner("Thinking..."):
-        try:
-            res = backend.answer(payload)
-        except Exception as e:
-            st.error(f"{type(e).__name__}: {e}")
-            st.stop()
+    try:
+        advisor, diagnosis, diag_text, cam_b64 = backend._prepare(payload)
+        stream = advisor.ask_stream(question, diagnosis)
+        kind, meta = next(stream)                      # first event: sources and flags
+    except Exception as e:
+        st.error(f"{type(e).__name__}: {e}")
+        st.stop()
 
-    if llm_id == "gemini":
-        st.caption(f"Answered by: {res.get('model_used') or 'no Gemini model reachable, showing passages'}")
-    if res["flags"]:
-        st.warning("  |  ".join(f.replace("_", " ") for f in res["flags"]))
-    if res["diagnosis_text"]:
-        st.info(res["diagnosis_text"])
+    if meta["flags"]:
+        st.warning("  |  ".join(f.replace("_", " ") for f in meta["flags"]))
+    if diag_text:
+        st.info(diag_text)
     left, right = st.columns([3, 2])
     with left:
         st.subheader("Answer")
-        st.write(res["answer"])
+        box, text = st.empty(), ""
+        try:
+            for kind, piece in stream:                 # text appears as it is written (plain text, no markdown)
+                text += piece
+                box.text(text)
+        except Exception as e:
+            st.error(f"{type(e).__name__}: {e}")
     with right:
-        if res.get("cam_png"):
-            st.image(base64.b64decode(res["cam_png"]), caption="Grad-CAM heatmap")
+        if cam_b64:
+            st.image(base64.b64decode(cam_b64), caption="Grad-CAM heatmap")
+    if llm_id == "gemini":
+        st.caption(f"Answered by: {getattr(advisor.llm, 'last_model', None) or 'no Gemini model reachable, showing passages'}")
     with st.expander("Sources", expanded=True):
-        for s in res["sources"]:
-            st.markdown(f"**[{s['n']}] {s['title']}** - {s['heading']}  \n<small>score {s['score']}</small>", unsafe_allow_html=True)
-        if not res["sources"]:
+        for src in meta["sources"]:
+            page = f" (page {src['page']})" if src.get("page") else ""
+            st.markdown(f"**[{src['n']}] {src['title']}** - {src['heading']}{page}  \n<small>score {src['score']}</small>", unsafe_allow_html=True)
+        if not meta["sources"]:
             st.write("-")
 
 st.caption("The assistant does not give doses or products. The knowledge documents are starter text and should be checked against extension publications.")

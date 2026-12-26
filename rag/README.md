@@ -1,52 +1,49 @@
-# RAG module: apple leaf disease advisor
+# Apple leaf advisor (CNN + Grad-CAM + RAG)
 
-Image classifier + Grad-CAM + retrieval over a small knowledge base + answer generation.
-The design and the data plan are in `../Apple_Disease_GradCAM_RAG_Chatbot_Plan.pdf`.
+Prototype for the dissertation *An Intelligent Crop Disease Detection and Farmer Advisory System using CNN and RAG based LLM*
+(Chandra Shekhar Mohanta, MSc Artificial Intelligence, Dublin Business School).
 
+## Pipeline (same as the dissertation, Chapter 2)
 ```
-leaf photo -> classifier (checkpoint from the notebook) -> Grad-CAM summary
-                                                              |
-question ---------------------------------------------> AppleAdvisor
-                                                              |
-   knowledge base (data/*.md) -> chunks -> Retriever (tf-idf or embeddings) -> top chunks
-                                                              |
-                                      answer generator (extractive, or an LLM) -> answer + sources
+leaf photo -> ConvNeXt-Tiny (PlantWild, 89 classes) -> Grad-CAM heatmap + top-3 guesses
+                                   |
+farmer question ---> AppleAdvisor: guardrails -> retrieval over trusted documents -> answer writer (Gemini) -> streamed plain text + sources
 ```
+1. **Classifier.** `rag/src/classifier.py` loads the notebook's `ConvNeXt_Tiny__with_best` weights (plain `state_dict`, loaded with
+   `weights_only=True`), the same Dropout(0.3)+Linear head, and the same preprocessing (`ImageOps.fit` 256, centre crop 224).
+   Class names: `rag/data/plantwild_classes.json` (89 folders of PlantWild, sorted as in the notebook).
+2. **Grad-CAM** on the last ConvNeXt feature map (same code as notebook Part 3.8); a short text summary goes into the prompt.
+3. **Retrieval.** Reference PDFs in `rag/docs/` (extension services) and starter notes in `rag/data/` are cut into chunks and searched
+   with tf-idf (or embeddings). A confident apple label narrows the search to that disease.
+4. **Grounded answer.** The writer only sees the retrieved passages and must cite them as [1], [2]. Output is plain text, streamed.
+5. **Guardrails.** Dose / product requests are refused; confidence below `RAG_CONF_THRESHOLD` (default 0.5) adds an uncertainty note
+   and the label is not used to filter; non-apple predictions get a "not an apple leaf" reply; nothing relevant found -> says so.
 
-## Layout
-- `data/`  knowledge documents, one markdown file per topic, split into chunks at every `##` heading
-- `src/retriever.py`  chunking, tf-idf search (default, no download) or sentence-transformers search
-- `src/chatbot.py`  `AppleAdvisor`: uses the classifier result, retrieval, guardrails (see below)
-- `src/llm.py`  answer generators: `extractive` (no API, default), `gemini` (needs `GEMINI_API_KEY`) or `anthropic` (needs an API key)
-- `src/prompts.py`  system prompt and prompt template
-- `src/classifier.py`  loads a notebook checkpoint, runs Grad-CAM, turns the result into the dict the advisor expects
-- `src/cli.py`  command line demo
-- `eval/`  24 starter questions and a retrieval check (recall@k, MRR)
-- `tests/`  unit tests for retrieval and guardrails
+## Evaluation (dissertation RQ1, chatbot half)
+- `python -m rag.eval.eval_retrieval` : recall@k and MRR on 24 questions.
+- `python -m rag.eval.compare_rag_vs_plain --n 10` : RAG answer vs plain LLM answer on the same questions, scored for
+  **faithfulness** (claims supported by the retrieved trusted documents) and **answer relevancy** with an LLM judge (RAGAS definitions,
+  light re-implementation). Results are written to `rag/eval/results/`.
+- `python -m unittest rag.tests.test_rag -v` : retrieval, guardrails and label-mapping tests.
 
-## Guardrails
-- questions asking for doses, mixing ratios or which product to use are refused and pointed to the label and the extension service
-- classifier confidence below 0.7: the answer starts with an uncertainty note and the disease filter is not used
-- if nothing relevant is found in the documents the advisor says so instead of guessing
-- a disease named in the question (scab, black rot, rust) limits the search to that disease
-
-## Run (from the repository root)
+## Run
 ```
 pip install -r rag/requirements.txt
-python -m rag.src.cli --question "How does apple scab survive the winter?"
-python -m rag.src.cli --question "What should I do?" --image leaf.jpg --checkpoint Swin_T.pth
-python -m unittest rag.tests.test_rag -v
-python -m rag.eval.eval_retrieval
+cp .env.example .env            # then put your GEMINI_API_KEY in .env (never commit .env)
+# put the notebook weights at rag/checkpoints/convnext_tiny_plantwild.pth  (see below)
+python -m rag.scripts.download_docs        # reference PDFs (see rag/docs/SOURCES.md)
+streamlit run rag/streamlit_app.py         # or: python -m rag.app  -> http://localhost:8000
 ```
-Optional: `RAG_BACKEND=embeddings` (needs `sentence-transformers`); `RAG_LLM=gemini` with `GEMINI_API_KEY` (`pip install google-genai`),
-or `RAG_LLM=anthropic` with `ANTHROPIC_API_KEY`. `RAG_LLM_MODEL` overrides the model name (Gemini default `gemini-3.8-flash`; older names such as gemini-2.5-flash are retired for new accounts).
+Photo upload appears when `RAG_CHECKPOINT` points to an existing file. The weights (112 MB) are **not** in git. The file
+`ConvNeXt_Tiny__with_best.zip` from Kaggle is already a PyTorch checkpoint: copy it to `rag/checkpoints/convnext_tiny_plantwild.pth`.
 
-## Status and honest limits
-- The documents in `data/` are **starter text written for this project** and marked `status: ... verify`. Check them against
-  extension publications (see the plan PDF, section 5) before anyone relies on the advice.
-- The evaluation set is small and written by the team, so recall / MRR are a smoke test, not a benchmark.
-- The Gemini and Anthropic backends were written from the SDK docs but not run (no API key here).
-- The default answer generator only selects sentences from the retrieved text. An LLM gives smoother answers but needs the
-  sources check described in the plan (faithfulness review).
-- Only the text part has been tested end to end here. `classifier.py` was tested with randomly initialised checkpoints, not with
-  the trained ones.
+## Limits (be honest in the report)
+- The checkpoint is notebook "Part 7, E1": ConvNeXt-Tiny, 30 epochs, stochastic depth 0.1, best epoch by validation F1
+  (72.7% test accuracy on PlantWild, one seed). It is not the stochastic-depth-0.5 model of Part 9 (72.7% +- 0.2 over 3 seeds).
+- PlantWild photos are field photos. Clean lab photos (e.g. PlantVillage) are out of distribution and are often misclassified.
+- The advisor has documents about apple scab, black rot and cedar apple rust only. "Apple mosaic virus" is recognised by the
+  classifier but has no document yet; other crops are refused.
+- The retrieval documents in `rag/data/` are starter notes; check them against extension publications before relying on them.
+- The judge in `compare_rag_vs_plain.py` is an LLM, so its scores are indicative only. Faithfulness is measured against the retrieved
+  trusted documents, so a plain answer that is true but not in those documents also counts as unsupported; relevancy saturates at 1.0
+  for both systems. First run (10 questions, gemini-3.8-flash): RAG faithfulness 0.95 vs plain 0.27.

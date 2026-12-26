@@ -8,7 +8,8 @@ from ..src.retriever import Retriever, load_chunks
 class RagTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.advisor = AppleAdvisor(retriever=Retriever(backend="tfidf"))
+        from ..src.llm import ExtractiveLLM          # tests must not call a paid/online model
+        cls.advisor = AppleAdvisor(retriever=Retriever(backend="tfidf"), llm=ExtractiveLLM())
 
     def test_chunks_have_metadata(self):
         chunks = load_chunks()
@@ -42,12 +43,30 @@ class RagTests(unittest.TestCase):
         diag = {"label": "Apple___Cedar_apple_rust", "confidence": 0.95}
         res = self.advisor.ask("How do I manage it?", diag)
         self.assertEqual(res["disease_filter"], "cedar_apple_rust")
-        self.assertTrue(all(s["doc"] in ("cedar_apple_rust", "look_alikes_and_confusion", "safety_and_limits")
+        by_id = {c.doc: c.disease for c in self.advisor.retriever.chunks}
+        self.assertTrue(all(by_id[s["doc"]] in ("cedar_apple_rust", "general") or s["doc"] == "cedar_apple_rust"
                             for s in res["sources"]))
 
     def test_off_topic_gets_no_answer(self):
         res = self.advisor.ask("Who won the football world cup in 2010?")
         self.assertIn("no_relevant_context", res["flags"])
+
+
+    def test_plantwild_apple_label_filters_to_that_disease(self):
+        res = self.advisor.ask("What should I do?", {"label": "apple scab", "confidence": 0.8})
+        self.assertEqual(res["disease_filter"], "apple_scab")
+
+    def test_non_apple_prediction_is_not_answered(self):
+        res = self.advisor.ask("What should I do?", {"label": "tomato late blight", "confidence": 0.9})
+        self.assertIn("not_an_apple_leaf", res["flags"])
+        self.assertEqual(res["sources"], [])
+
+    def test_plantwild_class_list_matches_head_size(self):
+        import json
+        from ..src.classifier import PLANTWILD_CLASSES
+        classes = json.loads(PLANTWILD_CLASSES.read_text(encoding="utf-8"))
+        self.assertEqual(len(classes), 89)
+        self.assertEqual(classes, sorted(classes))          # the notebook builds CLASSES with sorted()
 
 
 if __name__ == "__main__":

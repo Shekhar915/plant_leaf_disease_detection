@@ -17,6 +17,9 @@ from .src.retriever import Retriever
 
 PAGE = (Path(__file__).parent / "web" / "index.html").read_bytes()
 CHECKPOINT = os.environ.get("RAG_CHECKPOINT", "")
+if CHECKPOINT and not (Path(__file__).resolve().parents[1] / CHECKPOINT).exists() and not Path(CHECKPOINT).exists():
+    print(f"RAG_CHECKPOINT not found ({CHECKPOINT}): photo upload is off")
+    CHECKPOINT = ""
 PORT = int(os.environ.get("RAG_PORT", "8000"))
 
 retriever = Retriever()
@@ -41,7 +44,7 @@ def cam_png(arr, cam):
     return base64.b64encode(buf.getvalue()).decode()
 
 
-def answer(payload):
+def _prepare(payload):
     advisor = advisors.get(payload.get("llm")) or next(iter(advisors.values()))
     if payload.get("model") and hasattr(advisor.llm, "model"):
         advisor.llm.model = payload["model"]            # model chosen in the page
@@ -59,8 +62,15 @@ def answer(payload):
         diagnosis = {"label": payload["label"], "confidence": float(payload.get("confidence", 0.9))}
     if diagnosis:
         diag_text = f"Image result: {diagnosis['label'].replace('Apple___', '')} ({diagnosis['confidence']:.0%})"
+        if diagnosis.get('top3'):
+            diag_text += '  |  top 3: ' + ', '.join(f'{c} {v:.0%}' for c, v in diagnosis['top3'])
         if diagnosis.get("cam_summary"):
             diag_text += f" - {diagnosis['cam_summary']}"
+    return advisor, diagnosis, diag_text, cam_b64
+
+
+def answer(payload):
+    advisor, diagnosis, diag_text, cam_b64 = _prepare(payload)
     res = advisor.ask(payload["question"], diagnosis)
     res.update(diagnosis_text=diag_text, cam_png=cam_b64, model_used=getattr(advisor.llm, "last_model", None))
     return res
@@ -82,7 +92,33 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send(404, b'{"error": "not found"}')
 
+    def _stream(self, payload):
+        """Newline-delimited JSON events: one 'meta', many 'delta', then 'done' (or 'error')."""
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+
+        def emit(obj):
+            self.wfile.write((json.dumps(obj) + "\n").encode())
+            self.wfile.flush()
+        try:
+            advisor, diagnosis, diag_text, cam_b64 = _prepare(payload)
+            for kind, data in advisor.ask_stream(payload["question"], diagnosis):
+                if kind == "meta":
+                    data.update(diagnosis_text=diag_text, cam_png=cam_b64)
+                emit({"type": kind, "data": data})
+            emit({"type": "done", "model_used": getattr(advisor.llm, "last_model", None)})
+        except Exception as e:
+            emit({"type": "error", "data": f"{type(e).__name__}: {e}"})
+
     def do_POST(self):
+        if self.path == "/ask_stream":
+            n = int(self.headers.get("Content-Length", 0))
+            payload = json.loads(self.rfile.read(n))
+            if not str(payload.get("question", "")).strip():
+                return self._send(400, b'{"error": "empty question"}')
+            return self._stream(payload)
         if self.path != "/ask":
             return self._send(404, b'{"error": "not found"}')
         try:

@@ -8,3 +8,25 @@ archive/
 __pycache__/
 .ipynb_checkpoints/
 rag/vectorstore/
+
+# secrets and local settings: never commit
+.env
+.env.*
+!.env.example
+# model weights, downloaded documents, caches, build output
+rag/checkpoints/
+rag/docs/*.pdf
+rag/docs/*.txt
+rag/vectorstore/
+rag/eval/results/*.tmp
+*.pth
+*.zip
+~$*
+*.aux
+*.log
+*.bbl
+*.blg
+*.out
+*.toc
+*.lof
+*.lot

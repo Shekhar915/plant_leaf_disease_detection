@@ -12,6 +12,19 @@ from pathlib import Path
 import numpy as np
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+DOCS_DIR = Path(__file__).resolve().parents[1] / "docs"      # downloaded reference PDFs (and .txt from OCR)
+
+DOC_TITLES = {
+    "tnau_apple": "TNAU IPM package: Apple (Tamil Nadu Agricultural University)",
+    "illinois_managing_diseases": "Illinois Extension: Managing Diseases",
+    "lsu_plant_disease_guide_2026": "LSU AgCenter: 2026 Louisiana Plant Disease Management Guide",
+    "uw_tar_spot": "UW-Madison: Tar Spot of Trees and Shrubs",
+}
+_TAGS = {
+    "apple_scab": re.compile(r"apple scab|venturia|\bscab\b", re.I),
+    "black_rot": re.compile(r"black rot|frog-?eye|botryosphaeria", re.I),
+    "cedar_apple_rust": re.compile(r"cedar|juniper|gymnosporangium|apple rust", re.I),
+}
 
 
 @dataclass
@@ -59,9 +72,79 @@ def load_chunks(data_dir=DATA_DIR):
     return chunks
 
 
+def _tag_disease(text):
+    counts = {d: len(rx.findall(text)) for d, rx in _TAGS.items()}
+    best = max(counts, key=counts.get)
+    top = counts[best]
+    if top >= 2 and sum(1 for v in counts.values() if v == top) == 1:
+        return best
+    return "general"
+
+
+def _windows(text, size=1000, overlap=150):
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{2,}", "\n", text).strip()
+    step = size - overlap
+    for start in range(0, len(text), step):
+        piece = text[start:start + size].strip()
+        if len(piece) >= 200:
+            yield piece
+        if start + size >= len(text):
+            break
+
+
+def load_pdf_chunks(docs_dir=DOCS_DIR):
+    """Cached in rag/vectorstore/pdf_chunks.json; rebuilt automatically when a file in docs/ changes."""
+    import json
+    docs_dir = Path(docs_dir)
+    if not docs_dir.exists():
+        return []
+    files = sorted(docs_dir.glob("*.pdf")) + sorted(docs_dir.glob("*.txt"))
+    stamp = {f.name: [f.stat().st_size, int(f.stat().st_mtime)] for f in files}
+    cache = docs_dir.parent / "vectorstore" / "pdf_chunks.json"
+    try:
+        saved = json.loads(cache.read_text(encoding="utf-8"))
+        if saved["stamp"] == stamp:
+            return [Chunk(**c) for c in saved["chunks"]]
+    except Exception:
+        pass
+    chunks = _build_pdf_chunks(docs_dir)
+    cache.parent.mkdir(exist_ok=True)
+    cache.write_text(json.dumps({"stamp": stamp, "chunks": [c.__dict__ for c in chunks]}), encoding="utf-8")
+    return chunks
+
+
+def _build_pdf_chunks(docs_dir):
+    """Chunks from reference PDFs (text layer via pypdf) and .txt files (OCR output of scanned PDFs).
+    Each chunk keeps its document and page, so answers can cite them."""
+    chunks = []
+    docs_dir = Path(docs_dir)
+    if not docs_dir.exists():
+        return chunks
+    for path in sorted(docs_dir.glob("*.pdf")) + sorted(docs_dir.glob("*.txt")):
+        if path.suffix == ".pdf" and path.with_suffix(".txt").exists():
+            continue                                    # scanned PDF: use its OCR text instead
+        title = DOC_TITLES.get(path.stem, path.stem.replace("_", " "))
+        if path.suffix == ".pdf":
+            from pypdf import PdfReader
+            pages = [(i, p.extract_text() or "") for i, p in enumerate(PdfReader(str(path)).pages, start=1)]
+        else:
+            raw = path.read_text(encoding="utf-8")
+            pages = [(int(m.group(1)), m.group(2)) for m in re.finditer(r"=== page (\d+) ===\n(.*?)(?=\n=== page|\Z)", raw, re.S)]
+        for page, text in pages:
+            for j, piece in enumerate(_windows(text), start=1):
+                chunks.append(Chunk(id=f"{path.stem}#p{page}.{j}", doc=path.stem, disease=_tag_disease(piece), title=title,
+                                    heading=f"page {page}", text=f"{title}. Page {page}. {piece}", meta={"page": page}))
+    return chunks
+
+
+def load_all_chunks():
+    return load_chunks() + load_pdf_chunks()
+
+
 class Retriever:
     def __init__(self, chunks=None, backend=None):
-        self.chunks = chunks or load_chunks()
+        self.chunks = chunks or load_all_chunks()
         self.backend = backend or os.environ.get("RAG_BACKEND", "tfidf")
         texts = [c.text for c in self.chunks]
         if self.backend == "embeddings":

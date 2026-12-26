@@ -1,0 +1,11 @@
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Plant diseases remain a major cause of lost harvests, and the farmers who suffer most are often those with the least access to an agronomist. This dissertation builds and evaluates a two-part decision-support prototype. The first part is a convolutional neural network (CNN) that names the disease shown in an ordinary photograph of a leaf. The second is a retrieval-augmented generation (RAG) advisor that turns the predicted label into practical guidance drawn from trusted extension documents rather than from the memory of a language model.
+
+Early experiments on the apple classes of PlantVillage were abandoned because all four models tested reached 100\% accuracy on its plain-background photographs, so the dataset could not separate one architecture from another. The work therefore moved to PlantWild, a collection of 18,542 in-the-wild images covering 89 classes. After removing 513 duplicate photographs, eight ImageNet-pretrained CNNs and one network trained from scratch were compared under identical settings. ConvNeXt-Tiny performed best, and the from-scratch baseline performed worst. A series of controlled experiments then examined overfitting, which was measured as the difference between clean training accuracy and validation accuracy. Strong augmentation was the most effective single defence, and stochastic depth reduced the gap further without lowering accuracy. The final model, ConvNeXt-Tiny trained for 30 epochs with stochastic depth of 0.5, reached $72.7\% \pm 0.2$ test accuracy and a macro F1 of $0.697 \pm 0.001$ over three seeds. Grad-CAM and a masking test were used to examine what the model attends to; the masking test was not conclusive.
+
+The advisor retrieves passages from a curated set of university extension documents, cites them in its answers, and declines requests for pesticide doses. The results suggest that a small, carefully regularised CNN can approach the accuracy of much larger published systems on difficult field images, but also that a substantial generalisation gap remains, largely because many diseases of the same crop look alike.
+
+\bigskip
+\noindent\textbf{Keywords:} crop disease detection; convolutional neural networks; transfer learning; ConvNeXt; overfitting; Grad-CAM; retrieval-augmented generation; farmer advisory systems.

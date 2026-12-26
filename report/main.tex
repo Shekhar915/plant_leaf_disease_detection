@@ -1,0 +1,94 @@
+% ---------------------------------------------------------------
+% Dissertation: An Intelligent Crop Disease Detection and Farmer
+% Advisory System using CNN and RAG based LLM
+% Compile: pdflatex main -> bibtex main -> pdflatex main (x2)
+% Overleaf: set compiler to pdfLaTeX, main document = main.tex
+% ---------------------------------------------------------------
+\documentclass[12pt,a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\urlstyle{same}
+
+% Harvard referencing (author-year) --------------------------------
+\usepackage[round,authoryear]{natbib}
+\bibliographystyle{agsm}
+% citations appear as (Mohanty et al., 2016); \citet gives Mohanty et al. (2016)
+\renewcommand{\bibname}{References}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.4em}
+\setlength{\parindent}{0pt}
+\titleformat{\chapter}[display]{\normalfont\huge\bfseries}{\chaptertitlename\ \thechapter}{14pt}{\Huge}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+\AtBeginDocument{\renewcommand{\harvardurl}[1]{\url{#1}}}   % keeps DOI links with underscores from breaking
+
+\begin{document}
+
+% ---------------- Title page -----------------------------------
+\begin{titlepage}
+\centering
+\vspace*{2cm}
+{\Large Dublin Business School\par}
+\vspace{0.5cm}
+{\large MSc in Artificial Intelligence\par}
+\vspace{2.5cm}
+{\LARGE\bfseries An Intelligent Crop Disease Detection and Farmer Advisory System using CNN and RAG based LLM\par}
+\vspace{2cm}
+{\large Dissertation Project\par}
+\vspace{2.5cm}
+{\large Chandra Shekhar Mohanta (Shekhar Kumar)\par}
+{\large Student ID: 20092139\par}
+\vfill
+{\large Supervisor: \textit{[supervisor name]}\par}
+{\large Submitted: \textit{[month year]}\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+\chapter*{Declaration}
+% TODO: replace with the declaration text required by DBS.
+I declare that this dissertation is my own work, that all sources are acknowledged, and that any use of generative AI tools has been declared in line with the institution's academic integrity policy.
+
+\chapter*{Acknowledgements}
+% TODO (Day 5)
+\textit{To be written.}
+
+\input{chapters/abstract}
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\clearpage
+\pagenumbering{arabic}
+
+\input{chapters/ch1_introduction}
+% Day 2: \input{chapters/ch2_literature}
+% Day 3: \input{chapters/ch3_methods}
+% Day 4: \input{chapters/ch4_results}
+% Day 5: \input{chapters/ch5_discussion_conclusion}
+
+\clearpage
+\addcontentsline{toc}{chapter}{References}
+\bibliography{references}
+
+\end{document}

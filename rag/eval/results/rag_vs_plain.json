@@ -1,0 +1,122 @@
+{
+ "summary": {
+  "n_questions": 10,
+  "model": "gemini-3.8-flash",
+  "rag_faithfulness": 0.952,
+  "plain_faithfulness": 0.272,
+  "rag_relevancy": 1.0,
+  "plain_relevancy": 1.0
+ },
+ "rows": [
+  {
+   "question": "What do apple scab spots look like on leaves?",
+   "rag_faithfulness": 1.0,
+   "rag_claims": 4,
+   "rag_relevancy": 1.0,
+   "rag_answer": "Early apple scab spots on leaves are small, brownish or olive-green to brown with a velvety look [1], [2]. They often appear on the underside of the leaf first and then on the upper side [2]. Older spots turn darker, from brown to black, and can merge together [2]. Badly infected leaves may curl, turn yellow, and drop early [2].",
+   "plain_faithfulness": 0.2,
+   "plain_claims": 5,
+   "plain_relevancy": 1.0,
+   "plain_answer": "Apple scab spots initially appear on leaf surfaces as pale, olive-green circular spots with soft, velvety, or feathery borders. As the infection ages, the spots darken to an olive-brown or metallic black color, develop more distinct margins, and can cause the leaf tissue to pucker, distort, yellow, and drop prematurely."
+  },
+  {
+   "question": "How does apple scab survive the winter?",
+   "rag_faithfulness": 1.0,
+   "rag_claims": 1,
+   "rag_relevancy": 1.0,
+   "rag_answer": "Apple scab survives the winter mainly in fallen, infected leaves [2].",
+   "plain_faithfulness": 0.25,
+   "plain_claims": 4,
+   "plain_relevancy": 1.0,
+   "plain_answer": "Apple scab survives the winter primarily in dead, fallen apple leaves on the orchard floor. During the winter, the fungus develops microscopic fruiting bodies called pseudothecia inside the infected leaf tissue. In some regions, it can also overwinter as fungal mycelium in lesions on young twigs or within bud scales. In the spring, moisture and warm temperatures trigger these structures to mature and shoot primary spores into the air, beginning the cycle of infection on new green tissue."
+  },
+  {
+   "question": "Which weather favours apple scab infection?",
+   "rag_faithfulness": 1.0,
+   "rag_claims": 2,
+   "rag_relevancy": 1.0,
+   "rag_answer": "Apple scab infection is favoured by cool, wet climates [2]. Specifically, cool temperatures and long periods of leaf wetness in spring favour infection [3].",
+   "plain_faithfulness": 0.2,
+   "plain_claims": 5,
+   "plain_relevancy": 1.0,
+   "plain_answer": "Apple scab infection is favoured by cool, wet, and humid weather, particularly during the spring when new leaves and blossoms are emerging. Prolonged leaf wetness from rain, mist, or heavy dew is essential for the fungal spores to germinate and infect plant tissue. Infections occur most rapidly when foliage remains continuously wet at moderate temperatures, typically between 15\u00b0C and 24\u00b0C (59\u00b0F to 75\u00b0F). Infection can still happen at cooler temperatures, but it requires much longer periods of wetness."
+  },
+  {
+   "question": "How can I reduce scab by cleaning up fallen leaves?",
+   "rag_faithfulness": 1.0,
+   "rag_claims": 4,
+   "rag_relevancy": 1.0,
+   "rag_answer": "To reduce apple scab by managing fallen leaves, you can:\n\n- Rake or shred fallen leaves in the autumn to reduce the spring spore source [1].\n- Rake and burn fallen leaves [2].\n\nCleaning up the leaves reduces disease pressure because the fungus survives the winter in infected leaves on the ground, which release spores in the spring to infect new growth [2], [4]. If using chemical controls, follow the product label and the local extension service [1].",
+   "plain_faithfulness": 0.3333333333333333,
+   "plain_claims": 3,
+   "plain_relevancy": 1.0,
+   "plain_answer": "The apple scab fungus overwinters in fallen leaves on the orchard floor and releases spores in the spring that cause new infections. You can reduce this source of disease by raking and destroying the leaves, composting them away from the trees, or shredding them finely with a flail mower in late autumn. Chopping the leaves speeds up their natural decomposition over the winter, which deprives the fungus of its food source and significantly lowers the number of spores released the following season."
+  },
+  {
+   "question": "Why do apples get rough dark scab-like patches?",
+   "rag_faithfulness": 0.8333333333333334,
+   "rag_claims": 6,
+   "rag_relevancy": 1.0,
+   "rag_answer": "Apples get rough, dark, scab-like patches due to apple scab, a disease caused by the fungus Venturia inaequalis [1], [4]. On the fruit, the lesions appear as dark, rough, scab-like patches that can crack, or dark brown and corky-like lesions [1], [4]. The infection comes from infected leaves that have fallen to the ground, releasing spores that are dispersed by the wind [4].",
+   "plain_faithfulness": 0.4,
+   "plain_claims": 5,
+   "plain_relevancy": 1.0,
+   "plain_answer": "This is usually caused by a fungal disease called apple scab, which is triggered by the fungus Venturia inaequalis. \n\nThe fungus thrives in cool, wet spring weather. Spores land on the developing fruit and leaves, penetrating the plant tissue. Over time, the infected skin dies, turning into dark, corky, rough patches that can cause the apple to crack or deform. \n\nIn some cases, similar rough skin without the dark fungal growth can be caused by russeting from cold injury or severe frost early in the season."
+  },
+  {
+   "question": "What is frogeye leaf spot?",
+   "rag_faithfulness": 0.8333333333333334,
+   "rag_claims": 6,
+   "rag_relevancy": 1.0,
+   "rag_answer": "Frogeye leaf spot is a plant disease that affects leaves. In apples, it is caused by the fungus Botryosphaeria obtusa, which also causes fruit rot and branch cankers, particularly on stressed or wounded trees [3]. The condition is also referred to as Cercospora leaf spot caused by Cercospora capsici [1], [2], and it occurs in other crops such as soybeans [4]. \n\nFor disease management, always follow the product label and consult your local extension service.",
+   "plain_faithfulness": 0.5,
+   "plain_claims": 4,
+   "plain_relevancy": 1.0,
+   "plain_answer": "Frogeye leaf spot is a fungal disease of apple trees caused by Botryosphaeria obtusa. It is the leaf-infecting phase of the fungus that also causes black rot on fruit and cankers on limbs. Symptoms appear on leaves as small, circular lesions with light brown or gray centers surrounded by distinct purple borders, which resemble a frog's eye. Heavy infections can cause leaves to turn yellow and drop prematurely, which weakens the tree and reduces fruit quality."
+  },
+  {
+   "question": "What do black rot cankers on branches look like?",
+   "rag_faithfulness": 1.0,
+   "rag_claims": 1,
+   "rag_relevancy": 1.0,
+   "rag_answer": "On branches, black rot cankers appear as sunken, reddish-brown areas where the bark becomes rough and cracked, sometimes with small black dots [4].",
+   "plain_faithfulness": 0.0,
+   "plain_claims": 6,
+   "plain_relevancy": 1.0,
+   "plain_answer": "Black rot cankers initially appear as slightly sunken, reddish-brown spots on the bark. As they age, they darken to a deep brown or black and become more depressed and cracked along the margins. The infected bark often peels back or flakes, and the surface of older cankers is typically covered with tiny, raised black pimples (fruiting bodies). The edge between the diseased and healthy wood is usually distinct, often with an irregular or lobed shape."
+  },
+  {
+   "question": "Why do some apples turn into hard black mummies?",
+   "rag_faithfulness": 0.8571428571428571,
+   "rag_claims": 7,
+   "rag_relevancy": 1.0,
+   "rag_answer": "Apples turn into hard black mummies due to black rot, caused by the fungus Botryosphaeria obtusa [2]. The infection typically begins at the blossom end or at a wound as a brown rot with concentric rings, which eventually turns black and dries into a hard mummified fruit [2]. The disease is favored by warm, humid conditions, tree stress, and wounds from pruning, hail, or insects [3].",
+   "plain_faithfulness": 0.16666666666666666,
+   "plain_claims": 6,
+   "plain_relevancy": 1.0,
+   "plain_answer": "This happens when apples are infected by certain fungal diseases, most commonly black rot or brown rot. The fungus enters the fruit, often through insect damage, bird pecks, or hail wounds, and causes the tissue to decay. As the infected apple loses moisture, it shrivels and hardens instead of rotting away completely, leaving behind a dark, wrinkled mummy. These mummies can cling to the tree or sit on the ground through the winter, serving as a source of fungal spores that can infect the next season's crop."
+  },
+  {
+   "question": "Does pruning wounds make black rot worse?",
+   "rag_faithfulness": 1.0,
+   "rag_claims": 3,
+   "rag_relevancy": 1.0,
+   "rag_answer": "Yes, wounds from pruning favour black rot [2]. The fungal spores enter trees through wounds, dead tissue, or weak spots, and the disease is worse on injured or weakened trees [1].",
+   "plain_faithfulness": 0.16666666666666666,
+   "plain_claims": 6,
+   "plain_relevancy": 1.0,
+   "plain_answer": "Yes, pruning wounds can make black rot worse. The fungus commonly enters the tree through bark injuries, and fresh pruning cuts provide an easy entry point, especially when made during warm, wet weather. To reduce this risk, prune only during dry, dormant periods, make clean cuts without leaving stubs, and promptly remove all pruned wood from the orchard so it does not harbor the fungus."
+  },
+  {
+   "question": "What fungus causes black rot of apple?",
+   "rag_faithfulness": 1.0,
+   "rag_claims": 1,
+   "rag_relevancy": 1.0,
+   "rag_answer": "Black rot of apple is caused by the fungus Botryosphaeria obtusa [1].",
+   "plain_faithfulness": 0.5,
+   "plain_claims": 2,
+   "plain_relevancy": 1.0,
+   "plain_answer": "Black rot of apple is caused by the fungus Botryosphaeria obtusa (also known in its asexual stage as Diplodia seriata)."
+  }
+ ]
+}

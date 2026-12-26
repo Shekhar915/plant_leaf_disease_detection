@@ -1,10 +1,14 @@
 numpy
 scikit-learn
 pillow
+pypdf
+requests
 # image side (only for rag/src/classifier.py)
 torch
 torchvision
+# answer writer, web UI, heatmaps
+google-genai
+streamlit
+matplotlib
 # optional
 # sentence-transformers   (RAG_BACKEND=embeddings)
-# google-genai            (RAG_LLM=gemini)
-# anthropic               (RAG_LLM=anthropic)
