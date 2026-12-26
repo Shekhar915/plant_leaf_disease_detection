@@ -19,6 +19,11 @@ farmer question ---> AppleAdvisor: guardrails -> retrieval over trusted document
 5. **Guardrails.** Dose / product requests are refused; confidence below `RAG_CONF_THRESHOLD` (default 0.5) adds an uncertainty note
    and the label is not used to filter; non-apple predictions get a "not an apple leaf" reply; nothing relevant found -> says so.
 
+## Chat
+Both pages (`streamlit run rag/streamlit_app.py`, `python -m rag.app`) are multi-turn chats like ChatGPT: answers stream in as plain text,
+the last messages are sent with every question, short follow-ups ("and how do I prevent it?") reuse the earlier question and disease for
+retrieval, an uploaded photo is classified once and its result stays in the conversation, and "New chat" clears everything.
+
 ## Evaluation (dissertation RQ1, chatbot half)
 - `python -m rag.eval.eval_retrieval` : recall@k and MRR on 24 questions.
 - `python -m rag.eval.compare_rag_vs_plain --n 10` : RAG answer vs plain LLM answer on the same questions, scored for

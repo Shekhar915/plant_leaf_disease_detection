@@ -4,6 +4,7 @@ SYSTEM_PROMPT = (
     "tell the user to follow the product label and the local extension service. "
     "The image classifier can be wrong, so mention uncertainty when its confidence is low. "
     "Keep the answer short and clear and cite sources like [1], [2]. "
+    "This is a conversation: use earlier messages only to understand what the farmer means, never as a source of facts. "
     "Write plain text only: no markdown, no asterisks, no hashtags, no bold, no tables. "
     "For lists put each item on its own line starting with a dash and a space."
 )
@@ -24,7 +25,18 @@ def describe_diagnosis(d):
     return text
 
 
-def build_prompt(question, diagnosis, hits):
+def format_history(history, max_turns=6, max_chars=500):
+    """Last few messages of the conversation as plain text, so follow-up questions ('and how do I prevent it?') make sense."""
+    lines = []
+    for m in (history or [])[-max_turns:]:
+        who = "Farmer" if m.get("role") == "user" else "Advisor"
+        lines.append(f"{who}: {str(m.get('content', ''))[:max_chars]}")
+    return "\n".join(lines)
+
+
+def build_prompt(question, diagnosis, hits, history=None):
     ctx = "\n\n".join(f"[{i}] ({c.title} - {c.heading})\n{c.text}" for i, (c, _) in enumerate(hits, start=1))
-    return (f"{describe_diagnosis(diagnosis)}\n\nContext:\n{ctx}\n\nQuestion: {question}\n\n"
+    convo = format_history(history)
+    convo = f"Conversation so far (for understanding follow-up questions only, not a source of facts):\n{convo}\n\n" if convo else ""
+    return (f"{describe_diagnosis(diagnosis)}\n\nContext:\n{ctx}\n\n{convo}Question: {question}\n\n"
             "Answer using only the context and cite the sources.")

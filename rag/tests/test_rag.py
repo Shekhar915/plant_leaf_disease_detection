@@ -56,6 +56,17 @@ class RagTests(unittest.TestCase):
         res = self.advisor.ask("What should I do?", {"label": "apple scab", "confidence": 0.8})
         self.assertEqual(res["disease_filter"], "apple_scab")
 
+    def test_vague_question_with_photo_uses_the_diagnosis(self):
+        res = self.advisor.ask("What is this and how bad is it?", {"label": "apple rust", "confidence": 0.8})
+        self.assertNotIn("no_relevant_context", res["flags"])
+        self.assertEqual(res["sources"][0]["doc"], "cedar_apple_rust")
+
+    def test_follow_up_uses_the_earlier_question(self):
+        history = [{"role": "user", "content": "How does apple scab survive the winter?"},
+                   {"role": "assistant", "content": "In fallen leaves [1]."}]
+        res = self.advisor.ask("And how do I prevent it?", None, history)
+        self.assertEqual(res["disease_filter"], "apple_scab")
+
     def test_non_apple_prediction_is_not_answered(self):
         res = self.advisor.ask("What should I do?", {"label": "tomato late blight", "confidence": 0.9})
         self.assertIn("not_an_apple_leaf", res["flags"])

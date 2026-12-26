@@ -7,125 +7,116 @@
 <style>
   :root { --green:#2e6b52; --light:#eef5f1; --line:#d5e0da; --text:#1d2b24; --warn:#b4540a; }
   * { box-sizing: border-box; }
-  body { font-family: system-ui, Segoe UI, Arial, sans-serif; margin:0; background:#f7faf8; color:var(--text); }
-  header { background:var(--green); color:#fff; padding:18px 24px; }
-  header h1 { margin:0; font-size:1.25rem; }
-  header p { margin:4px 0 0; opacity:.85; font-size:.9rem; }
-  main { max-width:980px; margin:22px auto; padding:0 16px; display:grid; grid-template-columns: 1fr 1fr; gap:18px; }
-  @media (max-width:800px) { main { grid-template-columns: 1fr; } }
-  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; }
-  h2 { margin:0 0 10px; font-size:1rem; color:var(--green); }
-  label { display:block; font-size:.85rem; margin:10px 0 4px; color:#44564d; }
-  textarea, select, input[type=range] { width:100%; }
-  textarea, select { border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; }
-  textarea { min-height:88px; resize:vertical; }
-  button { background:var(--green); color:#fff; border:0; border-radius:8px; padding:10px 16px; font:inherit; cursor:pointer; margin-top:12px; }
-  button:disabled { opacity:.55; cursor:wait; }
-  .chips button { background:var(--light); color:var(--green); border:1px solid var(--line); padding:5px 9px; margin:3px 4px 0 0; font-size:.8rem; }
-  #answer { white-space:pre-wrap; line-height:1.5; }
-  .src { font-size:.85rem; padding:6px 0; border-top:1px solid var(--line); }
+  body { font-family: system-ui, Segoe UI, Arial, sans-serif; margin:0; background:#f7faf8; color:var(--text); height:100vh; display:flex; flex-direction:column; }
+  header { background:var(--green); color:#fff; padding:12px 20px; display:flex; align-items:center; gap:14px; }
+  header h1 { margin:0; font-size:1.1rem; flex:1; }
+  header select, header button { font:inherit; border-radius:8px; border:0; padding:6px 10px; }
+  header button { background:#fff; color:var(--green); cursor:pointer; }
+  #chat { flex:1; overflow-y:auto; padding:18px 12px; }
+  .row { max-width:820px; margin:0 auto 14px; display:flex; }
+  .row.user { justify-content:flex-end; }
+  .bubble { max-width:88%; padding:10px 14px; border-radius:14px; white-space:pre-wrap; line-height:1.5; background:#fff; border:1px solid var(--line); }
+  .user .bubble { background:var(--green); color:#fff; border-color:var(--green); }
   .badge { display:inline-block; background:#fdf0e2; color:var(--warn); border-radius:20px; padding:2px 9px; font-size:.75rem; margin:0 4px 6px 0; }
-  .muted { color:#6b7d74; font-size:.82rem; }
-  img.cam { max-width:100%; border-radius:8px; margin-top:8px; }
-  .full { grid-column: 1 / -1; }
+  .src { font-size:.8rem; color:#55675e; margin-top:8px; border-top:1px solid var(--line); padding-top:6px; white-space:normal; }
+  .imgs { display:flex; gap:8px; margin-bottom:8px; } .imgs img { max-width:48%; border-radius:8px; }
+  .chips { max-width:820px; margin:0 auto 10px; display:flex; flex-wrap:wrap; gap:6px; }
+  .chips button { background:var(--light); color:var(--green); border:1px solid var(--line); border-radius:16px; padding:5px 11px; cursor:pointer; font:inherit; font-size:.85rem; }
+  form { max-width:820px; width:100%; margin:0 auto; padding:10px 12px 16px; display:flex; gap:8px; align-items:flex-end; }
+  textarea { flex:1; border:1px solid var(--line); border-radius:12px; padding:10px; font:inherit; resize:none; max-height:140px; }
+  form button { background:var(--green); color:#fff; border:0; border-radius:10px; padding:10px 16px; font:inherit; cursor:pointer; }
+  form button.ghost { background:var(--light); color:var(--green); border:1px solid var(--line); }
+  form button:disabled { opacity:.5; cursor:wait; }
+  .muted { color:#6b7d74; font-size:.8rem; text-align:center; padding-bottom:8px; }
 </style>
 </head>
 <body>
 <header>
   <h1>Apple Leaf Advisor</h1>
-  <p>Ask about apple scab, black rot and cedar apple rust. Answers are streamed from the reference documents in <code>rag/data</code> and <code>rag/docs</code>, with sources.</p>
+  <select id="llm" title="Answer writer"></select>
+  <button id="new" type="button">New chat</button>
 </header>
-<main>
-  <section class="card">
-    <h2>1. Your question</h2>
-    <textarea id="q" placeholder="For example: How does apple scab survive the winter?"></textarea>
-    <div class="chips" id="chips"></div>
-
-    <h2 style="margin-top:16px">2. Image result (optional)</h2>
-    <label for="label">What did the classifier predict?</label>
-    <select id="label">
-      <option value="">no image result</option>
-      <option value="apple scab">Apple scab</option>
-      <option value="apple black rot">Black rot</option>
-      <option value="apple rust">Cedar apple rust</option>
-      <option value="apple mosaic virus">Apple mosaic virus</option>
-      <option value="apple leaf">Healthy apple leaf</option>
-    </select>
-    <label for="conf">Confidence: <b id="confv">90</b>%</label>
-    <input type="range" id="conf" min="10" max="100" value="90">
-
-    <div id="photo" style="display:none">
-      <label for="file">Or upload a leaf photo (ConvNeXt-Tiny trained on PlantWild, with Grad-CAM)</label>
-      <input type="file" id="file" accept="image/*">
-    </div>
-
-    <label for="llm">Answer writer</label>
-    <select id="llm"></select>
-    <button id="go">Ask</button>
-  </section>
-
-  <section class="card">
-    <h2>Answer</h2>
-    <div id="flags"></div>
-    <div id="diag" class="muted"></div>
-    <div id="answer" class="muted">The answer appears here.</div>
-    <img id="cam" class="cam" style="display:none" alt="Grad-CAM heatmap">
-    <h2 style="margin-top:16px">Sources</h2>
-    <div id="sources" class="muted">-</div>
-  </section>
-  <p class="muted full">The assistant does not give doses or products. The knowledge documents are starter text and should be checked against extension publications.</p>
-</main>
+<div id="chat"></div>
+<div class="chips" id="chips"></div>
+<form id="form">
+  <input type="file" id="file" accept="image/*" hidden>
+  <button type="button" class="ghost" id="attach" title="Upload a leaf photo" hidden>Photo</button>
+  <textarea id="q" rows="1" placeholder="Ask about your apple trees... (Enter to send, Shift+Enter for a new line)"></textarea>
+  <button id="go">Send</button>
+</form>
+<div class="muted">No pesticide products or doses. The documents are reference material, check them with your local extension service.</div>
 <script>
 const $ = id => document.getElementById(id);
-const examples = ["How does apple scab survive the winter?", "What does cedar apple rust look like?", "What is frogeye leaf spot?",
-                  "How do I tell scab from black rot from rust?", "What dose of fungicide should I spray?"];
-examples.forEach(t => { const b = document.createElement("button"); b.textContent = t; b.onclick = () => { $("q").value = t; }; $("chips").appendChild(b); });
-$("conf").oninput = () => $("confv").textContent = $("conf").value;
+const examples = ["How does apple scab survive the winter?", "What does cedar apple rust look like?", "What is frogeye leaf spot?", "How do I tell scab from black rot from rust?"];
+const WELCOME = "Hello! Ask me about apple scab, black rot and cedar apple rust. If photo upload is enabled you can send a leaf photo: I will classify it, show where the model looked (Grad-CAM) and use the result in my answers.";
+let history = [], diagnosis = null, busy = false;
+
+function bubble(role, text, extra) {
+  const row = document.createElement("div"); row.className = "row " + role;
+  const b = document.createElement("div"); b.className = "bubble";
+  if (extra && extra.imgs) { const d = document.createElement("div"); d.className = "imgs"; extra.imgs.forEach(s => { const i = document.createElement("img"); i.src = s; d.appendChild(i); }); b.appendChild(d); }
+  if (extra && extra.flags) extra.flags.forEach(f => { const s = document.createElement("span"); s.className = "badge"; s.textContent = f.replace(/_/g, " "); b.appendChild(s); });
+  const t = document.createElement("div"); t.className = "t"; t.textContent = text; b.appendChild(t);
+  row.appendChild(b); $("chat").appendChild(row); $("chat").scrollTop = $("chat").scrollHeight;
+  return b;
+}
+function reset() {
+  $("chat").innerHTML = ""; history = []; diagnosis = null; bubble("assistant", WELCOME);
+  $("chips").innerHTML = ""; examples.forEach(t => { const b = document.createElement("button"); b.textContent = t; b.type = "button"; b.onclick = () => send(t); $("chips").appendChild(b); });
+}
+$("new").onclick = reset;
 
 fetch("/config").then(r => r.json()).then(c => {
-  $("photo").style.display = c.photo_upload ? "block" : "none";
+  $("attach").hidden = !c.photo_upload;
   c.llms.forEach(o => { const e = document.createElement("option"); e.value = o.id; e.textContent = o.name; $("llm").appendChild(e); });
 });
-
-function fileToB64(f) {
-  return new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result.split(",")[1]); r.readAsDataURL(f); });
-}
-
-$("go").onclick = async () => {
-  const q = $("q").value.trim();
-  if (!q) { $("q").focus(); return; }
-  $("go").disabled = true; $("go").textContent = "Thinking...";
-  const body = { question: q, llm: $("llm").value, label: $("label").value, confidence: $("conf").value / 100 };
-  if ($("file") && $("file").files[0]) body.image_b64 = await fileToB64($("file").files[0]);
-  $("answer").classList.remove("muted"); $("answer").textContent = "";
-  $("sources").textContent = "-"; $("flags").innerHTML = ""; $("diag").textContent = ""; $("cam").style.display = "none";
+$("attach").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const f = $("file").files[0]; if (!f) return;
+  const b64 = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result.split(",")[1]); r.readAsDataURL(f); });
+  const ph = bubble("assistant", "Classifying the photo...", { imgs: ["data:image/jpeg;base64," + b64] });
   try {
-    const res = await fetch("/ask_stream", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await (await fetch("/diagnose", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image_b64: b64 }) })).json();
+    if (d.error) throw new Error(d.error);
+    diagnosis = d.diagnosis;
+    ph.querySelector(".t").textContent = d.diagnosis_text + "\n\nYou can now ask about this leaf.";
+    if (d.cam_png) { const i = document.createElement("img"); i.src = "data:image/png;base64," + d.cam_png; ph.querySelector(".imgs").appendChild(i); }
+  } catch (e) { ph.querySelector(".t").textContent = "Error: " + e.message; }
+  $("file").value = "";
+};
+
+async function send(text) {
+  if (busy || !text.trim()) return;
+  busy = true; $("go").disabled = true; $("chips").innerHTML = "";
+  bubble("user", text);
+  const ans = bubble("assistant", ""); const t = ans.querySelector(".t");
+  let full = "";
+  try {
+    const res = await fetch("/ask_stream", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: text, llm: $("llm").value, history: history.slice(-8), diagnosis }) });
     if (!res.ok) throw new Error((await res.json()).error || res.status);
-    const reader = res.body.getReader(), dec = new TextDecoder();
-    let buf = "";
+    const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "";
     const handle = ev => {
       if (ev.type === "error") throw new Error(ev.data);
-      if (ev.type === "delta") { $("answer").textContent += ev.data; return; }
-      if (ev.type !== "meta") return;
-      const d = ev.data;
-      $("flags").innerHTML = (d.flags || []).map(f => `<span class="badge">${f.replace(/_/g, " ")}</span>`).join("");
-      $("diag").textContent = d.diagnosis_text || "";
-      $("sources").innerHTML = (d.sources || []).map(s => `<div class="src">[${s.n}] <b>${s.title}</b> - ${s.heading} <span class="muted">(score ${s.score})</span></div>`).join("") || "-";
-      if (d.cam_png) { $("cam").src = "data:image/png;base64," + d.cam_png; $("cam").style.display = "block"; }
+      if (ev.type === "delta") { full += ev.data; t.textContent = full; $("chat").scrollTop = $("chat").scrollHeight; }
+      if (ev.type === "meta") {
+        (ev.data.flags || []).forEach(f => { const s = document.createElement("span"); s.className = "badge"; s.textContent = f.replace(/_/g, " "); ans.insertBefore(s, t); });
+        if ((ev.data.sources || []).length) { const d = document.createElement("div"); d.className = "src";
+          d.textContent = "Sources: " + ev.data.sources.map(s => `[${s.n}] ${s.title} - ${s.heading}`).join("  |  "); ans.appendChild(d); }
+      }
     };
     for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let i;
+      const { done, value } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true }); let i;
       while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (line.trim()) handle(JSON.parse(line)); }
     }
-  } catch (e) {
-    $("answer").classList.add("muted"); $("answer").textContent = "Error: " + e.message;
-  }
-  $("go").disabled = false; $("go").textContent = "Ask";
-};
+    history.push({ role: "user", content: text }, { role: "assistant", content: full });
+  } catch (e) { t.textContent = "Error: " + e.message; }
+  busy = false; $("go").disabled = false; $("q").focus();
+}
+$("form").onsubmit = e => { e.preventDefault(); const v = $("q").value; $("q").value = ""; send(v); };
+$("q").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } };
+reset();
 </script>
 </body>
 </html>

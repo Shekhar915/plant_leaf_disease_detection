@@ -45,6 +45,18 @@ def disease_in_question(question):
     return found[0] if len(found) == 1 else None
 
 
+DISEASE_QUERY = {"apple_scab": "apple scab", "black_rot": "apple black rot frogeye leaf spot", "cedar_apple_rust": "cedar apple rust",
+                 "healthy": "healthy apple leaf"}
+FOLLOW_UP = re.compile(r"\b(it|its|this|that|these|those|they|them|there|also|and|too|again|more|else|same)\b", re.I)
+
+
+def _last_user_question(history):
+    for m in reversed(history or []):
+        if m.get("role") == "user":
+            return str(m.get("content", ""))
+    return ""
+
+
 NOT_APPLE = ("The image classifier thinks this is '{label}' ({conf:.0%}), which is not an apple leaf. This advisor only has "
              "documents about apple diseases, so I cannot give reliable advice for it. Please upload an apple leaf photo or ask a local expert.")
 NO_INFO = "I don't have information about that in my documents, so I would rather not guess. Please ask a local expert."
@@ -59,7 +71,7 @@ class AppleAdvisor:
         self.min_score = min_score
         self.k = k
 
-    def _prepare(self, question, diagnosis):
+    def _prepare(self, question, diagnosis, history=None):
         """Guardrails + retrieval. Returns (early_result, None) or (None, (hits, prompt, disease, flags))."""
         flags = []
         disease = None
@@ -81,21 +93,27 @@ class AppleAdvisor:
 
         disease = disease or disease_in_question(question)
         query = question
+        previous = _last_user_question(history)
+        if previous and (len(question.split()) < 9 or FOLLOW_UP.search(question)):
+            query = previous + " " + question                 # short follow-up: search with the earlier question as well
+            disease = disease or disease_in_question(previous)
+        if disease in DISEASE_QUERY and diagnosis and not DISEASE_QUERY[disease].split()[0] in query.lower():
+            query += " " + DISEASE_QUERY[disease]               # 'what is this?' with a photo: search for the diagnosed disease
         if ACTION_WORDS.search(question):          # 'what can I do' style questions: also look at the management text
             query += ' prevention and management'
         hits = self.retriever.search(query, k=self.k, disease=disease)
         if not hits or hits[0][1] < self.min_score:
             flags.append("no_relevant_context")
             return self._result(NO_INFO, [], disease, flags), None
-        return None, (hits, build_prompt(question, diagnosis, hits), disease, flags)
+        return None, (hits, build_prompt(question, diagnosis, hits, history), disease, flags)
 
     def _low_conf_note(self, diagnosis):
         return (f"The image result is uncertain ({diagnosis['confidence']:.0%}). Please take a clearer photo or ask an expert. "
                 "General information:\n")
 
-    def ask(self, question, diagnosis=None):
+    def ask(self, question, diagnosis=None, history=None):
         """diagnosis: dict with label, confidence, and optionally runner_up, runner_up_conf, cam_summary."""
-        early, ctx = self._prepare(question, diagnosis)
+        early, ctx = self._prepare(question, diagnosis, history)
         if early:
             return early
         hits, prompt, disease, flags = ctx
@@ -104,9 +122,9 @@ class AppleAdvisor:
             answer = self._low_conf_note(diagnosis) + answer
         return self._result(answer, hits, disease, flags)
 
-    def ask_stream(self, question, diagnosis=None):
+    def ask_stream(self, question, diagnosis=None, history=None):
         """Yields ('meta', result_without_answer) first, then ('delta', text) pieces of clean plain text."""
-        early, ctx = self._prepare(question, diagnosis)
+        early, ctx = self._prepare(question, diagnosis, history)
         if early:
             answer = early.pop("answer")
             yield "meta", early
