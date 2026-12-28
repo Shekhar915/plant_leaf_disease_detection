@@ -6,7 +6,7 @@
 import argparse
 import json
 
-from .chatbot import AppleAdvisor
+from .chatbot import PlantAdvisor
 
 
 def main():
@@ -21,7 +21,7 @@ def main():
 
     from .llm import get_llm
     from .retriever import Retriever
-    advisor = AppleAdvisor(retriever=Retriever(backend=a.backend), llm=get_llm(a.llm))
+    advisor = PlantAdvisor(retriever=Retriever(backend=a.backend), llm=get_llm(a.llm))
 
     diagnosis = None
     if a.image and a.checkpoint:

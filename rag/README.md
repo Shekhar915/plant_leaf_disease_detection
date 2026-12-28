@@ -1,4 +1,6 @@
-# Apple leaf advisor (CNN + Grad-CAM + RAG)
+# PlantCare Advisor (CNN + Grad-CAM + RAG, all plants)
+
+Any crop: the photo classifier knows 89 PlantWild classes (34 plants). Documents in `rag/docs/` are retrieved when they apply (currently apple); for every other plant, or when the documents do not cover a question, the language model answers in the same voice, with no source label.
 
 Prototype for the dissertation *An Intelligent Crop Disease Detection and Farmer Advisory System using CNN and RAG based LLM*
 (Chandra Shekhar Mohanta, MSc Artificial Intelligence, Dublin Business School).
@@ -7,7 +9,7 @@ Prototype for the dissertation *An Intelligent Crop Disease Detection and Farmer
 ```
 leaf photo -> ConvNeXt-Tiny (PlantWild, 89 classes) -> Grad-CAM heatmap + top-3 guesses
                                    |
-farmer question ---> AppleAdvisor: guardrails -> retrieval over trusted documents -> answer writer (Gemini) -> streamed plain text + sources
+farmer question ---> PlantAdvisor: guardrails -> retrieval over trusted documents -> answer writer (Gemini) -> streamed plain text + sources
 ```
 1. **Classifier.** `rag/src/classifier.py` loads the notebook's `ConvNeXt_Tiny__with_best` weights (plain `state_dict`, loaded with
    `weights_only=True`), the same Dropout(0.3)+Linear head, and the same preprocessing (`ImageOps.fit` 256, centre crop 224).

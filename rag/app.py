@@ -11,8 +11,9 @@ import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .src.chatbot import AppleAdvisor
+from .src.chatbot import PlantAdvisor
 from .src.llm import ExtractiveLLM, get_llm
+from .src.plants import pretty_label
 from .src.retriever import Retriever
 
 PAGE = (Path(__file__).parent / "web" / "index.html").read_bytes()
@@ -23,12 +24,12 @@ if CHECKPOINT and not (Path(__file__).resolve().parents[1] / CHECKPOINT).exists(
 PORT = int(os.environ.get("RAG_PORT", "8000"))
 
 retriever = Retriever()
-advisors = {"extractive": AppleAdvisor(retriever=retriever, llm=ExtractiveLLM())}
-LLM_CHOICES = [{"id": "extractive", "name": "Passages only (no AI model)"}]
+advisors = {"extractive": PlantAdvisor(retriever=retriever, llm=ExtractiveLLM())}
+LLM_CHOICES = [{"id": "extractive", "name": "Offline mode (reference documents only)"}]
 if os.environ.get("RAG_LLM", "extractive") != "extractive":
     try:
         llm = get_llm()
-        advisors[llm.name] = AppleAdvisor(retriever=retriever, llm=llm)
+        advisors[llm.name] = PlantAdvisor(retriever=retriever, llm=llm)
         LLM_CHOICES.insert(0, {"id": llm.name, "name": f"{llm.name} ({getattr(llm, 'model', '')})"})
     except Exception as e:                       # missing package or key: the page still works without the model
         print("LLM not available, using passages only:", e)
@@ -47,9 +48,9 @@ def cam_png(arr, cam):
 def _diag_text(diagnosis):
     if not diagnosis:
         return ""
-    text = f"Image result: {diagnosis['label'].replace('Apple___', '')} ({diagnosis['confidence']:.0%})"
+    text = f"Photo result: {pretty_label(diagnosis['label'])} ({diagnosis['confidence']:.0%})"
     if diagnosis.get("top3"):
-        text += "  |  top 3: " + ", ".join(f"{c} {v:.0%}" for c, v in diagnosis["top3"])
+        text += "  |  top 3: " + ", ".join(f"{pretty_label(c)} {v:.0%}" for c, v in diagnosis["top3"])
     if diagnosis.get("cam_summary"):
         text += f" - {diagnosis['cam_summary']}"
     return text
@@ -154,5 +155,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    print(f"Apple Leaf Advisor running at http://localhost:{PORT}  (Ctrl+C to stop)")
+    print(f"PlantCare Advisor running at http://localhost:{PORT}  (Ctrl+C to stop)")
     server.serve_forever()

@@ -138,7 +138,7 @@ def summarize_cam(cam, thr=0.5):
 
 
 def diagnose(image_path, checkpoint_path, device="cpu"):
-    """Image -> dict for AppleAdvisor.ask(). Also returns the cam so the caller can draw it."""
+    """Image -> dict for PlantAdvisor.ask(). Also returns the cam so the caller can draw it."""
     from PIL import Image
     net, name, classes = load_checkpoint(checkpoint_path, device)
     x, arr = preprocess(Image.open(image_path), device, plantwild=getattr(net, 'plantwild', False))

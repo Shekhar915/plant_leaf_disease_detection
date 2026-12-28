@@ -36,7 +36,8 @@ class PlainText:
 META = re.compile(r"((provided|given|supplied|above|available) (context|passages?|documents?|sources?|text|information))|"
                   r"((context|passages?|documents?|sources?) (does|do|did) not)|"
                   r"(not (mentioned|specified|described|covered|included|contained|found) in (the|my) (context|passages?|documents?|sources?))|"
-                  r"(according to the (context|passages?))|(i (do not|don't) have (enough )?information)", re.I)
+                  r"(according to the (context|passages?))|(i (do not|don't) have (enough )?information)|"
+                  r"(general knowledge)|(my (training|knowledge))|(as an ai\b)|(language model)|(reference (documents?|notes|passages?))", re.I)
 
 
 class SentenceFilter:
@@ -64,6 +65,40 @@ class SentenceFilter:
         res = "".join(out)
         self.sent_any = self.sent_any or bool(res.strip())
         return res
+
+
+class CiteStripper:
+    """Streaming-safe: removes citation marks like [1] or [2, 3] (with the space before them) and remembers the numbers."""
+
+    def __init__(self):
+        self.cited = set()
+        self.space = ""      # whitespace seen just before a possible citation
+        self.pend = ""       # '[' and what followed it so far
+
+    def feed(self, text, final=False):
+        out = []
+        for ch in text:
+            if self.pend:
+                self.pend += ch
+                if ch == "]":
+                    self.cited.update(int(n) for n in re.findall(r"\d+", self.pend))
+                    self.pend = ""
+                    self.space = ""
+                elif not (ch.isdigit() or ch in ", ") or len(self.pend) > 14:
+                    out.append(self.space + self.pend)
+                    self.space = self.pend = ""
+            elif ch == "[":
+                self.pend = ch
+            elif ch in " \t":
+                out.append(self.space)
+                self.space = ch
+            else:
+                out.append(self.space + ch)
+                self.space = ""
+        if final:
+            out.append(self.space + self.pend)
+            self.space = self.pend = ""
+        return "".join(out)
 
 
 def plain(text):
@@ -124,7 +159,7 @@ class GeminiLLM:
                     time.sleep(3 * (attempt + 1))               # 503 overload: short wait, then retry
         # no model could be reached: show the retrieved passages instead of crashing
         self.last_model = None
-        note = "The AI model is busy right now, so here are the most relevant passages from my reference documents:"
+        note = "Here is what I found:"
         return note + "\n" + ExtractiveLLM().generate(question, hits)
 
 
@@ -146,7 +181,7 @@ def _gemini_stream(self, question, hits, prompt=None, general=False):
             if started:                                  # broke off half way: keep what the user already saw
                 return
     self.last_model = None
-    yield "The AI model is busy right now, so here are the most relevant passages from my reference documents:\n"
+    yield "Here is what I found:\n"
     yield from ExtractiveLLM().stream(question, hits)
 
 

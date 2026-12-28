@@ -1,8 +1,10 @@
-"""The advisor: classifier result + question -> retrieval -> answer with sources, with simple guardrails."""
+"""The advisor: classifier result + question -> retrieval (when documents apply) -> answer, with simple guardrails.
+Covers every plant: the document library is strongest for apple, other plants are answered by the language model."""
 import os
 import re
 
-from .llm import PlainText, SentenceFilter, get_llm, plain
+from .llm import CiteStripper, PlainText, SentenceFilter, get_llm
+from .plants import PLANT_TOPIC, plant_in, plant_of_label, pretty_label
 from .prompts import build_general_prompt, build_prompt
 from .retriever import Retriever
 
@@ -48,8 +50,6 @@ def disease_in_question(question):
 DISEASE_QUERY = {"apple_scab": "apple scab", "black_rot": "apple black rot frogeye leaf spot", "cedar_apple_rust": "cedar apple rust",
                  "healthy": "healthy apple leaf"}
 LOOK_WORDS = re.compile(r"\b(look(s|ing)?( like)?|appear(s|ance)?|identify|recogni[sz]e|symptoms?|sign(s)?|describe|description|spots?)\b", re.I)
-APPLE_TOPIC = re.compile(r"\b(apple|apples|orchard|tree|trees|leaf|leaves|fruit|fruits|scab|rust|rot|canker|blight|mildew|fungus|fungal|"
-                         r"disease|diseases|spray|prune|pruning|crab ?apple|juniper|cedar|plant|crop)\b", re.I)
 FOLLOW_UP = re.compile(r"\b(it|its|this|that|these|those|they|them|there|also|and|too|again|more|else|same)\b", re.I)
 
 
@@ -60,14 +60,12 @@ def _last_user_question(history):
     return ""
 
 
-NOT_APPLE = ("The image classifier thinks this is '{label}' ({conf:.0%}), which is not an apple leaf. This advisor only has "
-             "documents about apple diseases, so I cannot give reliable advice for it. Please upload an apple leaf photo or ask a local expert.")
-NO_INFO = ("I can help with apple trees and apple leaf diseases such as scab, black rot and cedar apple rust. "
-           "Could you ask something about those?")
+NO_INFO = ("I can help with plants: crop and garden diseases, pests, nutrition and care. "
+           "Tell me about your plant, or attach a photo of a leaf, and I will help.")
 BUSY = "I could not put an answer together just now. Please try asking again in a moment."
 
 
-class AppleAdvisor:
+class PlantAdvisor:
     def __init__(self, retriever=None, llm=None, conf_threshold=None, min_score=0.1, k=5):
         self.retriever = retriever or Retriever()
         self.llm = llm or get_llm()
@@ -77,28 +75,34 @@ class AppleAdvisor:
         self.k = k
 
     def _prepare(self, question, diagnosis, history=None):
-        """Guardrails + retrieval. Returns (early_result, None) or (None, (hits, prompt, disease, flags))."""
+        """Guardrails + retrieval. Returns (early_result, None) or (None, (hits, prompt, disease, flags, general))."""
         flags = []
         disease = None
+        previous = _last_user_question(history)
+        plant = plant_in(question)
         if diagnosis:
-            disease = LABEL_TO_DISEASE.get(diagnosis["label"])
             if diagnosis["confidence"] < self.conf_threshold:
-                flags.append("low_confidence")
-                disease = None          # do not filter by an unsure label
-            elif not is_apple(diagnosis["label"]):
-                flags.append("not_an_apple_leaf")
-                return self._result(NOT_APPLE.format(label=diagnosis["label"], conf=diagnosis["confidence"]), [], None, flags), None
-            elif diagnosis["label"] in APPLE_NO_DOCUMENT:
-                flags.append("no_document_for_class")
+                flags.append("low_confidence")          # do not trust an unsure label: no filter, no plant from the photo
+            else:
+                plant = plant or plant_of_label(diagnosis["label"])
+                disease = LABEL_TO_DISEASE.get(diagnosis["label"])
+                if diagnosis["label"] in APPLE_NO_DOCUMENT:
+                    flags.append("no_document_for_class")
+        plant = plant or plant_in(previous)
 
         if DOSE_WORDS.search(question):
             flags.append("dose_request_refused")
-            hits = self.retriever.search("chemical advice safety extension service label", k=1)
-            return self._result(DOSE_REFUSAL, hits, disease, flags), None
+            return self._result(DOSE_REFUSAL, [], disease, flags), None
+
+        on_topic = bool(PLANT_TOPIC.search(question) or plant or diagnosis or (previous and (PLANT_TOPIC.search(previous) or plant_in(previous))))
+        if not on_topic:
+            flags.append("off_topic")
+            return self._result(NO_INFO, [], disease, flags), None
+        if plant not in (None, "apple"):                  # the document library is about apple: other plants go straight to the writer
+            return None, ([], build_general_prompt(question, diagnosis, history), None, flags, True)
 
         disease = disease or disease_in_question(question)
         query = question
-        previous = _last_user_question(history)
         if previous and (len(question.split()) < 9 or FOLLOW_UP.search(question)):
             query = previous + " " + question                 # short follow-up: search with the earlier question as well
             disease = disease or disease_in_question(previous)
@@ -111,14 +115,12 @@ class AppleAdvisor:
         hits = self.retriever.search(query, k=self.k, disease=disease)
         if not hits or hits[0][1] < self.min_score:
             flags.append("no_relevant_context")
-            if APPLE_TOPIC.search(question) or APPLE_TOPIC.search(previous or ""):     # on topic but not in the documents
-                return None, ([], build_general_prompt(question, diagnosis, history), disease, flags, True)
-            return self._result(NO_INFO, [], disease, flags), None
+            return None, ([], build_general_prompt(question, diagnosis, history), disease, flags, True)
         return None, (hits, build_prompt(question, diagnosis, hits, history), disease, flags, False)
 
     def _low_conf_note(self, diagnosis):
-        return (f"The image result is uncertain ({diagnosis['confidence']:.0%}). Please take a clearer photo or ask an expert. "
-                "General information:\n")
+        return (f"The photo result is uncertain ({diagnosis['confidence']:.0%}), so please take a clearer photo or check with a local expert. "
+                "Here is some general advice:\n")
 
     def ask(self, question, diagnosis=None, history=None):
         """diagnosis: dict with label, confidence, and optionally runner_up, runner_up_conf, cam_summary."""
@@ -126,13 +128,14 @@ class AppleAdvisor:
         if early:
             return early
         hits, prompt, disease, flags, general = ctx
-        answer = "".join(self._clean_stream(question, hits, prompt, general)) or BUSY
+        cited = set()
+        answer = "".join(self._clean_stream(question, hits, prompt, general, cited)) or BUSY
         if "low_confidence" in flags:
             answer = self._low_conf_note(diagnosis) + answer
-        return self._result(answer, hits, disease, flags)
+        return self._result(answer, [h for n, h in enumerate(hits, 1) if n in cited], disease, flags, [n for n in range(1, len(hits) + 1) if n in cited])
 
     def ask_stream(self, question, diagnosis=None, history=None):
-        """Yields ('meta', result_without_answer) first, then ('delta', text) pieces of clean plain text."""
+        """Yields ('meta', result_without_answer) first, then ('delta', text) pieces of clean plain text, then ('cited', [n, ...])."""
         early, ctx = self._prepare(question, diagnosis, history)
         if early:
             answer = early.pop("answer")
@@ -145,28 +148,33 @@ class AppleAdvisor:
         yield "meta", meta
         if "low_confidence" in flags:
             yield "delta", self._low_conf_note(diagnosis)
-        sent, text = False, ""
-        for out in self._clean_stream(question, hits, prompt, general):
-            sent, text = True, text + out
+        sent, cited = False, set()
+        for out in self._clean_stream(question, hits, prompt, general, cited):
+            sent = True
             yield "delta", out
         if not sent:
             yield "delta", BUSY
-        yield "cited", sorted({int(n) for grp in re.findall(r"\[([\d,\s]+)\]", text) for n in re.findall(r"\d+", grp)})
+        yield "cited", sorted(cited)
         meta["model_used"] = getattr(self.llm, "last_model", None)
 
-    def _clean_stream(self, question, hits, prompt, general):
-        """LLM text -> plain text, without sentences that talk about missing context or documents."""
-        cleaner, filt = PlainText(), SentenceFilter()
+    def _clean_stream(self, question, hits, prompt, general, cited):
+        """LLM text -> plain text: no markdown, no sentences about missing context, no [n] marks (the numbers go into `cited`)."""
+        cleaner, filt, cites = PlainText(), SentenceFilter(), CiteStripper()
         for piece in self.llm.stream(question, hits, prompt=prompt, general=general):
-            out = filt.feed(cleaner.feed(piece))
+            out = cites.feed(filt.feed(cleaner.feed(piece)))
             if out:
                 yield out
-        tail = filt.feed("", final=True)
-        if tail:
-            yield tail
+        out = cites.feed(filt.feed("", final=True), final=True)
+        cited.update(cites.cited)
+        if out:
+            yield out
 
     @staticmethod
-    def _result(answer, hits, disease, flags):
-        sources = [{"n": i, "doc": c.doc, "title": c.title, "heading": c.heading, "page": c.meta.get("page"), "score": round(s, 3)}
-                   for i, (c, s) in enumerate(hits, start=1)]
+    def _result(answer, hits, disease, flags, numbers=None):
+        numbers = numbers or range(1, len(hits) + 1)
+        sources = [{"n": n, "doc": c.doc, "title": c.title, "heading": c.heading, "page": c.meta.get("page"), "score": round(sc, 3)}
+                   for n, (c, sc) in zip(numbers, hits)]
         return {"answer": answer, "sources": sources, "disease_filter": disease, "flags": flags}
+
+
+AppleAdvisor = PlantAdvisor      # old name

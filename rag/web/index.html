@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Apple Leaf Advisor</title>
+<title>PlantCare Advisor</title>
 <style>
   :root { --green:#2e6b52; --light:#eef5f1; --line:#d5e0da; --text:#1d2b24; --warn:#b4540a; }
   * { box-sizing: border-box; }
@@ -32,8 +32,8 @@
 </head>
 <body>
 <header>
-  <h1>Apple Leaf Advisor</h1>
-  <select id="llm" title="Answer writer"></select>
+  <h1>🌿 PlantCare Advisor</h1>
+  <select id="llm" title="Answer engine"></select>
   <button id="new" type="button">New chat</button>
 </header>
 <div id="chat"></div>
@@ -41,14 +41,14 @@
 <form id="form">
   <input type="file" id="file" accept="image/*" hidden>
   <button type="button" class="ghost" id="attach" title="Upload a leaf photo" hidden>Photo</button>
-  <textarea id="q" rows="1" placeholder="Ask about your apple trees... (Enter to send, Shift+Enter for a new line)"></textarea>
+  <textarea id="q" rows="1" placeholder="Ask about any plant, crop or disease... (Enter to send)"></textarea>
   <button id="go">Send</button>
 </form>
-<div class="muted">No pesticide products or doses. The documents are reference material, check them with your local extension service.</div>
+<div class="muted">Advice is for guidance only. For pesticide products and doses ask your local agricultural extension service.</div>
 <script>
 const $ = id => document.getElementById(id);
-const examples = ["How does apple scab survive the winter?", "What does cedar apple rust look like?", "What is frogeye leaf spot?", "How do I tell scab from black rot from rust?"];
-const WELCOME = "Hello! Ask me about apple scab, black rot and cedar apple rust. If photo upload is enabled you can send a leaf photo: I will classify it, show where the model looked (Grad-CAM) and use the result in my answers.";
+const examples = ["Why do my tomato leaves have dark spots with yellow rings?", "What does cedar apple rust look like?", "What are the signs of rice blast?", "How do I stop powdery mildew on grapes?"];
+const WELCOME = "Hello! I am PlantCare Advisor. Ask me about any crop or garden plant, or send a leaf photo and I will tell you what it looks like and how to deal with it.";
 let history = [], diagnosis = null, busy = false;
 
 function bubble(role, text, extra) {
@@ -106,7 +106,7 @@ async function send(text) {
       if (ev.type === "cited") {          // show only the sources the answer actually cites
         const used = allSources.filter(s => ev.data.includes(s.n));
         if (used.length) { const d = document.createElement("div"); d.className = "src";
-          d.textContent = "Sources: " + used.map(s => `[${s.n}] ${s.title} - ${s.heading}`).join("  |  "); ans.appendChild(d); }
+          d.textContent = "References: " + used.map(s => `[${s.n}] ${s.title} - ${s.heading}`).join("  |  "); ans.appendChild(d); }
       }
     };
     for (;;) {
